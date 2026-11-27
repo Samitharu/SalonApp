@@ -249,7 +249,7 @@
                             <p>{{ $service->description }}</p>
                         @endif
                         @include('partials.offer-tag')
-                        <div class="service-tile-foot">
+                        <div class="service-tile-foot{{ $service->needsConsultation() ? ' is-stacked' : '' }}">
                             <div>
                                 @include('partials.price')
                                 <div class="duration"><i class="fa-regular fa-clock" aria-hidden="true"></i>{{ $service->publicDurationLabel() }}</div>
