@@ -15,15 +15,18 @@
             <p>{{ $service->description }}</p>
         @endif
         @include('partials.offer-tag')
+        @if($service->needsConsultation())
+            <span class="consult-tag"><i class="fa-regular fa-comments" aria-hidden="true"></i> Price and time agreed at a free consultation</span>
+        @endif
         @if($service->advanceLabel())
             <span class="pkg-advance"><i class="fa-solid fa-hand-holding-dollar" aria-hidden="true"></i>{{ $service->advanceLabel() }} to book</span>
         @endif
         <div class="service-tile-foot">
             <div>
                 @include('partials.price')
-                <div class="duration"><i class="fa-regular fa-clock" aria-hidden="true"></i>{{ $service->durationLabel() }}</div>
+                <div class="duration"><i class="fa-regular fa-clock" aria-hidden="true"></i>{{ $service->publicDurationLabel() }}</div>
             </div>
-            <a href="{{ route('booking', ['service' => $service->id]) }}" class="btn btn-primary btn-sm" aria-label="Book {{ $service->name }}">Book</a>
+            <a href="{{ route('booking', ['service' => $service->id]) }}" class="btn btn-primary btn-sm" aria-label="{{ $service->needsConsultation() ? 'Book a consultation for' : 'Book' }} {{ $service->name }}">{{ $service->needsConsultation() ? 'Book consultation' : 'Book' }}</a>
         </div>
     </div>
 </article>

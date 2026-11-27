@@ -54,7 +54,7 @@
                         @if($a->walk_in)<span class="badge badge-info no-dot">Walk-in</span>@endif
                     </div>
                     <div class="job-meta">
-                        <span><i class="fa-solid fa-scissors" aria-hidden="true"></i> {{ $a->service->name ?? '—' }}</span>
+                        <span><i class="fa-solid fa-scissors" aria-hidden="true"></i> {{ $a->serviceName() }}</span>
                         @if($a->customer?->phone)<a href="tel:{{ $a->customer->phone }}"><i class="fa-solid fa-phone" aria-hidden="true"></i> {{ $a->customer->phone }}</a>@endif
                         @if($a->job_number)<span>Job <span class="chip-code">{{ $a->job_number }}</span></span>@endif
                         @if($a->payment_status === 'paid')<span class="badge badge-paid">Paid</span>@elseif($a->payment_status === 'partial')<span class="badge badge-confirmed no-dot">Advance paid</span>@endif
@@ -68,7 +68,7 @@
                 </div>
                 <div class="job-actions">
                     @if($stylist->portalCan('portal.extras') && !\App\Services\AppointmentCharges::isLocked($a))
-                        <button type="button" class="btn" data-extras="{{ $a->id }}" data-title="{{ $a->customer->name ?? 'Customer' }}" data-subtitle="{{ $a->service->name ?? '' }} · {{ fmt_time($a->slot_start) }}">
+                        <button type="button" class="btn" data-extras="{{ $a->id }}" data-title="{{ $a->customer->name ?? 'Customer' }}" data-subtitle="{{ $a->serviceName('') }} · {{ fmt_time($a->slot_start) }}">
                             <i class="fa-solid fa-plus" aria-hidden="true"></i> Extras
                         </button>
                     @endif
@@ -93,7 +93,7 @@
                     <div class="job-time">{{ fmt_time($a->slot_start) }}<small>until {{ fmt_time($a->slot_end) }}</small></div>
                     <div style="min-width:0;">
                         <div class="job-title">{{ $a->customer->name ?? '—' }}</div>
-                        <div class="job-meta"><span>{{ $a->service->name ?? '—' }}</span></div>
+                        <div class="job-meta"><span>{{ $a->serviceName() }}</span></div>
                     </div>
                     <div class="job-actions">
                         <button type="button" class="btn" data-start="{{ $a->appointment_no }}">Take &amp; start</button>
@@ -114,7 +114,7 @@
                         <div class="time">{{ \Carbon\Carbon::parse($a->appointment_date)->format('D j') }}<small>{{ fmt_time($a->slot_start) }}</small></div>
                         <div style="min-width:0;">
                             <div class="fw-600 truncate">{{ $a->customer->name ?? '—' }}</div>
-                            <div class="text-sm text-muted truncate">{{ $a->service->name ?? '—' }}</div>
+                            <div class="text-sm text-muted truncate">{{ $a->serviceName() }}</div>
                         </div>
                         @include('partials.status', ['status' => $a->status])
                     </li>

@@ -13,7 +13,7 @@
 
     // Category opened from the strip (?category=slug), or null for the overview.
     $sel = $selected?->slug;
-    $packagesLine = fn ($c) => $c->packages_count . ' ' . \Illuminate\Support\Str::plural('package', $c->packages_count) . ' · from ' . money($c->services->map->priceOn()->min());
+    $packagesLine = fn ($c) => $c->packages_count . ' ' . \Illuminate\Support\Str::plural('package', $c->packages_count) . ' · ' . \App\Models\Service::fromLabel($c->services);
 @endphp
 @if($selected && $selected->imageUrl())
     @push('head')<link rel="preload" as="image" href="{{ $selected->imageUrl() }}" fetchpriority="high">@endpush
@@ -182,7 +182,7 @@
                         <span class="cat-card-body">
                             <span class="cat-card-name">{{ $cat->name }}</span>
                             <span class="cat-card-meta">
-                                {{ $cat->packages_count }} {{ \Illuminate\Support\Str::plural('package', $cat->packages_count) }} · <span class="from">from {{ money($cat->services->map->priceOn()->min()) }}</span>
+                                {{ $cat->packages_count }} {{ \Illuminate\Support\Str::plural('package', $cat->packages_count) }} · <span class="from">{{ \App\Models\Service::fromLabel($cat->services) }}</span>
                             </span>
                             <span class="cat-card-cta" aria-hidden="true">Explore <i class="fa-solid fa-arrow-right"></i></span>
                         </span>
@@ -252,9 +252,9 @@
                         <div class="service-tile-foot">
                             <div>
                                 @include('partials.price')
-                                <div class="duration"><i class="fa-regular fa-clock" aria-hidden="true"></i>{{ $service->durationLabel() }}</div>
+                                <div class="duration"><i class="fa-regular fa-clock" aria-hidden="true"></i>{{ $service->publicDurationLabel() }}</div>
                             </div>
-                            <a href="{{ route('booking', ['service' => $service->id]) }}" class="btn btn-outline btn-sm" aria-label="Book {{ $service->name }}">Book</a>
+                            <a href="{{ route('booking', ['service' => $service->id]) }}" class="btn btn-outline btn-sm" aria-label="{{ $service->needsConsultation() ? 'Book a consultation for' : 'Book' }} {{ $service->name }}">{{ $service->needsConsultation() ? 'Book consultation' : 'Book' }}</a>
                         </div>
                     </div>
                 </article>
@@ -388,9 +388,9 @@
                         <li><i class="fa-solid fa-phone" aria-hidden="true"></i>
                             <div><div class="k">Phone</div><a href="tel:{{ preg_replace('/[^0-9+]/', '', setting('salon_phone')) }}">{{ setting('salon_phone') }}</a></div></li>
                     @endif
-                    @if(setting('whatsapp'))
+                    @if(whatsapp_url())
                         <li><i class="fa-brands fa-whatsapp" aria-hidden="true"></i>
-                            <div><div class="k">WhatsApp</div><a href="https://wa.me/{{ setting('whatsapp') }}" target="_blank" rel="noopener">Message us</a></div></li>
+                            <div><div class="k">WhatsApp</div><a href="{{ whatsapp_url() }}" target="_blank" rel="noopener">Message us</a></div></li>
                     @endif
                     @if(setting('salon_email'))
                         <li><i class="fa-solid fa-envelope" aria-hidden="true"></i>

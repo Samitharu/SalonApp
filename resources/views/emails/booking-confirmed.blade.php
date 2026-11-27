@@ -8,12 +8,17 @@
     $sans = "'Montserrat', 'Segoe UI', Helvetica, Arial, sans-serif";
     $paid = $a->paidSoFar();
     $owing = $a->advanceOutstanding();
+    $consult = (bool) $a->is_consultation;
+    $wa = $consult ? consultation_whatsapp_url($a) : null;
+    $heading = $consult
+        ? ($updated ? 'Your consultation has changed' : 'Your consultation is booked')
+        : ($updated ? 'Your booking has changed' : 'Your booking is confirmed');
     $rows = array_filter([
-        'Service' => $a->service->name ?? null,
+        'Service' => $a->service ? $a->serviceName() : null,
         'Stylist' => $a->staff->name ?? null,
-        'Duration' => $a->service?->durationLabel(),
+        'Duration' => $a->durationLabel(),
         ...($a->discount() > 0 ? [$a->offer_name ?: 'Offer' => '− ' . money($a->discount())] : []),
-        'Price' => money($a->total()),
+        'Price' => $consult && $a->total() <= 0 ? 'Free consultation' : money($a->total()),
         'Advance received' => $paid > 0 ? money($paid) : null,
         'To pay at the salon' => $paid > 0 ? money($a->balanceDue()) : null,
     ]);
@@ -24,10 +29,10 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="color-scheme" content="light">
-    <title>{{ $updated ? 'Your booking has changed' : 'Your booking is confirmed' }}</title>
+    <title>{{ $heading }}</title>
 </head>
 <body style="margin:0;padding:0;background:#F5F0E7;color:#2B2925;font-family:{{ $sans }};">
-    <div style="display:none;max-height:0;overflow:hidden;">{{ $a->service->name ?? 'Your appointment' }} on {{ $date->format('l, j F') }} at {{ fmt_time($a->slot_start) }}. Reference {{ $a->appointment_no }}.</div>
+    <div style="display:none;max-height:0;overflow:hidden;">{{ $a->serviceName('Your appointment') }} on {{ $date->format('l, j F') }} at {{ fmt_time($a->slot_start) }}. Reference {{ $a->appointment_no }}.</div>
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#F5F0E7;">
         <tr><td align="center" style="padding:28px 12px;">
             <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#FFFFFF;border-top:4px solid #7A5A45;">
@@ -43,10 +48,14 @@
                 </td></tr>
 
                 <tr><td style="padding:20px 28px 0;">
-                    <div style="font-family:{{ $serif }};font-size:26px;line-height:1.25;color:#7A5A45;text-align:center;">{{ $updated ? 'Your booking has changed' : 'Your booking is confirmed' }}</div>
+                    <div style="font-family:{{ $serif }};font-size:26px;line-height:1.25;color:#7A5A45;text-align:center;">{{ $heading }}</div>
                     <p style="margin:12px 0 0;font-size:15px;line-height:1.6;color:#4A453D;text-align:center;">
                         {{ $first ? "Hello {$first}," : 'Hello,' }}
-                        {{ $updated ? 'here are the new details of your appointment.' : 'we look forward to seeing you. Here are your appointment details.' }}
+                        @if($consult && !$updated)
+                            we look forward to meeting you. At the consultation we’ll go through your package and agree the price with you.
+                        @else
+                            {{ $updated ? 'here are the new details of your appointment.' : 'we look forward to seeing you. Here are your appointment details.' }}
+                        @endif
                     </p>
                 </td></tr>
 
@@ -83,6 +92,16 @@
                             <strong>Advance to pay: {{ money($owing) }}</strong><br>
                             Please use your reference <strong>{{ $a->appointment_no }}</strong> as the payment note.
                             @if(setting('bank_details'))<div style="margin-top:8px;white-space:pre-line;">{{ setting('bank_details') }}</div>@endif
+                        </div>
+                    </td></tr>
+                @endif
+
+                @if($wa)
+                    <tr><td style="padding:18px 28px 0;">
+                        <div style="padding:16px;background:#EEF7F0;border-left:3px solid #1F7A45;font-size:14px;line-height:1.55;color:#4A453D;text-align:center;">
+                            <strong>Next step: message us on WhatsApp</strong><br>
+                            Tell us your event date and share photos of looks you like, so we’re ready for your consultation.
+                            <div style="margin-top:12px;"><a href="{{ $wa }}" style="display:inline-block;padding:12px 22px;background:#1F7A45;color:#FFFFFF;font-size:13px;font-weight:600;letter-spacing:1px;text-decoration:none;border-radius:4px;">Chat on WhatsApp</a></div>
                         </div>
                     </td></tr>
                 @endif

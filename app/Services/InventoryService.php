@@ -95,7 +95,8 @@ class InventoryService
             return [];
         }
 
-        $lines = [[$appointment->service_id, 1]];
+        // A consultation is a chat, not the service: only its extras use stock.
+        $lines = $appointment->is_consultation ? [] : [[$appointment->service_id, 1]];
         foreach (AppointmentItem::where('appointment_id', $appointment->id)->whereNotNull('service_id')->get(['service_id', 'quantity']) as $item) {
             $lines[] = [$item->service_id, max(1, (int) $item->quantity)];
         }

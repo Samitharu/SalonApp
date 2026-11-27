@@ -75,7 +75,7 @@
                         <div class="time">{{ fmt_time($a->slot_start) }}<small>{{ fmt_time($a->slot_end) }}</small></div>
                         <a href="{{ route('admin.appointments.show', $a) }}" class="grow" style="text-decoration:none;">
                             <div class="fw-600 truncate">{{ $a->customer->name ?? '—' }}</div>
-                            <div class="text-sm text-muted truncate">{{ $a->service->name ?? '—' }} · {{ $a->staff->name ?? 'Unassigned' }}</div>
+                            <div class="text-sm text-muted truncate">{{ $a->serviceName() }} · {{ $a->staff->name ?? 'Unassigned' }}</div>
                         </a>
                         @include('partials.status', ['status' => $a->status])
                     </li>
@@ -173,7 +173,7 @@
                             <div class="time">{{ \Carbon\Carbon::parse($a->appointment_date)->format('j M') }}<small>{{ fmt_time($a->slot_start) }}</small></div>
                             <a href="{{ route('admin.appointments.show', $a) }}" style="text-decoration:none;min-width:0;">
                                 <div class="fw-600 truncate">{{ $a->customer->name ?? '—' }}</div>
-                                <div class="text-sm text-muted truncate">{{ $a->service->name ?? '—' }} · {{ $a->created_at->diffForHumans() }}</div>
+                                <div class="text-sm text-muted truncate">{{ $a->serviceName() }} · {{ $a->created_at->diffForHumans() }}</div>
                             </a>
                             @include('partials.status', ['status' => $a->status])
                         </li>

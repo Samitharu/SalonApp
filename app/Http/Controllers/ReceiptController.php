@@ -19,11 +19,11 @@ class ReceiptController extends Controller
         $a = $appointment;
 
         $lines = collect([[
-            'name'     => $a->service->name ?? 'Service',
-            'detail'   => collect([$a->service?->durationLabel(), $a->staff?->name])->filter()->implode(' · '),
+            'name'     => $a->serviceName('Service'),
+            'detail'   => collect([$a->service ? $a->durationLabel() : null, $a->hasAgreedPrice() ? 'agreed price' : null, $a->staff?->name])->filter()->implode(' · '),
             'quantity' => 1,
-            'price'    => (float) ($a->service->price ?? 0),
-            'total'    => (float) ($a->service->price ?? 0),
+            'price'    => $a->basePrice(),
+            'total'    => $a->basePrice(),
         ]])->concat($a->items->map(fn ($i) => [
             'name'     => $i->name,
             'detail'   => null,

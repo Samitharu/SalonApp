@@ -44,13 +44,33 @@
         return best;
     }
 
+    // Changing a booking but keeping its service.
+    function sameService() {
+        return !!(editing && state.serviceId && String(state.serviceId) === String(cfg.current.serviceId));
+    }
+
+    // Packages priced on consultation are booked as a free consultation first.
+    // Keeping the service keeps the booking's kind (a converted booking stays the full package).
+    function isConsultation() {
+        var svc = service();
+        if (!svc) return false;
+        return sameService() ? !!cfg.current.consultation : !!svc.consultation;
+    }
+
+    function durationText() {
+        var svc = service();
+        return sameService() ? cfg.current.duration : (svc ? svc.duration : '');
+    }
+
     function priced() {
         var svc = service();
         if (!svc) return null;
-        // Changing only the time or stylist keeps the price the booking already has.
-        if (editing && String(state.serviceId) === String(cfg.current.serviceId) && (!state.date || state.date === cfg.current.date)) {
+        // Changing only the time or stylist keeps the price the booking already has;
+        // a consultation or an agreed price never changes with the date.
+        if (sameService() && (cfg.current.fixed || !state.date || state.date === cfg.current.date)) {
             return { price: cfg.current.price, was: cfg.current.offer ? svc.price : null, offerName: cfg.current.offer };
         }
+        if (svc.consultation) return { price: svc.price, was: null, offerName: null };
         var offer = offerFor(svc, state.date || cfg.today);
         return offer ? { price: offer.price, was: svc.price, offerName: offer.name, offer: offer } : { price: svc.price, was: null, offerName: null };
     }
@@ -515,7 +535,7 @@
         var svc = service();
         booking = {
             ref: data.appointment_no,
-            service: svc.name,
+            service: data.service || svc.name,
             price: (data.price || svc.price) + (data.offer ? ' (' + data.offer + ')' : ''),
             date: data.date,
             start: data.start,
@@ -546,7 +566,20 @@
             }
         }
 
-        if (data.advance && data.advance.amount > 0 && !editing) {
+        // A consultation: the next step is a WhatsApp chat with the salon.
+        var wa = $('#waBox');
+        if (wa) {
+            wa.hidden = !data.consultation;
+            var waLink = $('#waLink');
+            if (waLink && data.whatsapp) waLink.href = data.whatsapp;
+        }
+
+        if (data.consultation && !editing) {
+            $('#confirmTitle').textContent = 'Consultation booked!';
+            $('#confirmLead').textContent = data.status === 'confirmed'
+                ? 'We’ll go through your package and agree the price at your consultation. Message us on WhatsApp so we can get ready for you.'
+                : 'We’ve received your request and will confirm it soon. Meanwhile, message us on WhatsApp so we can get ready for your consultation.';
+        } else if (data.advance && data.advance.amount > 0 && !editing) {
             $('#confirmLead').textContent = 'Almost done — this service needs an advance. Pay it using the details below to secure your slot.';
         } else if (data.status !== 'confirmed') {
             $('#confirmLead').textContent = editing
@@ -639,7 +672,11 @@
             emptyEl.hidden = !!svc;
             if (svc) {
                 $$('[data-sum="service"]').forEach(function (el) { el.textContent = svc.name; });
-                $$('[data-sum="duration"]').forEach(function (el) { el.textContent = svc.duration; });
+                $$('[data-sum="duration"]').forEach(function (el) { el.textContent = durationText(); });
+                var note = $('[data-sum="note"]');
+                if (note) note.textContent = isConsultation()
+                    ? 'The package price is agreed with you at the consultation. You’ll be able to message us on WhatsApp once booked.'
+                    : 'Pay at the salon after your appointment.';
                 var p = priced();
                 $$('[data-sum="price"]').forEach(function (el) { el.textContent = p.price; });
                 var was = $('[data-sum="was"]');
@@ -673,7 +710,7 @@
         var title, sub, label;
         if (state.step === 1) {
             title = svc ? svc.name : 'Choose a service';
-            sub = svc ? priced().price + ' · ' + svc.duration : 'Step 1 of 3';
+            sub = svc ? priced().price + ' · ' + durationText() : 'Step 1 of 3';
             label = 'Continue';
         } else if (state.step === 2) {
             title = state.slot ? prettyDate(state.date) + ', ' + UI.formatTime(state.slot.start) : 'Choose a time';

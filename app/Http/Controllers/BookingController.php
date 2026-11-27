@@ -54,16 +54,22 @@ class BookingController extends Controller
             return response()->json([]);
         }
 
-        $options = ['not_before' => $this->earliestStart(), 'buffer' => SlotService::bufferFor($service)];
+        $editing = $request->boolean('editing') ? $this->verifiedAppointment($request) : null;
+
+        // Keeping the same service keeps the booking's kind (consultation or the full
+        // package) and, at an agreed price, the length staff set for it.
+        [$consultation, $minutes] = $editing ? $editing->lengthFor($service) : [$service->needsConsultation(), $service->slotMinutes($service->needsConsultation())];
+
+        $options = ['not_before' => $this->earliestStart(), 'buffer' => SlotService::bufferFor($service, $consultation)];
 
         // When changing a booking, its own current time shouldn't block itself.
-        if ($request->boolean('editing') && ($editing = $this->verifiedAppointment($request))) {
+        if ($editing) {
             $options['ignore_id'] = $editing->id;
         }
 
         $slots = SlotService::availableSlots(
             $data['date'],
-            (int) $service->duration_minutes,
+            $minutes,
             isset($data['staff_id']) ? (int) $data['staff_id'] : null,
             $options
         );
@@ -109,8 +115,10 @@ class BookingController extends Controller
                 'start'    => $data['start_time'],
                 'staff_id' => $data['staff_id'] ?? null,
                 'type'     => 'online',
-                // Services that need an advance wait for it before being confirmed.
-                'status'   => setting('auto_confirm', '0') === '1' && $service->advanceAmount($service->priceOn($data['date'])) <= 0 ? 'confirmed' : 'pending',
+                // Services that need an advance wait for it before being confirmed
+                // (a consultation is free; its advance comes once the price is agreed).
+                'status'   => setting('auto_confirm', '0') === '1'
+                    && ($service->needsConsultation() || $service->advanceAmount($service->priceOn($data['date'])) <= 0) ? 'confirmed' : 'pending',
             ], ['not_before' => $this->earliestStart()]);
         } catch (RuntimeException $e) {
             return response()->json(['error' => $e->getMessage()], 422);
@@ -126,12 +134,29 @@ class BookingController extends Controller
             'start'          => substr($appointment->slot_start, 0, 5),
             'end'            => substr($appointment->slot_end, 0, 5),
             'stylist'        => $appointment->staff->name ?? null,
-            'price'          => money($appointment->servicePrice()),
+            'price'          => $this->priceLabel($appointment),
             'offer'          => $appointment->discount() > 0 ? $appointment->offer_name : null,
             'advance'        => $appointment->advanceRequired() > 0
                 ? ['amount' => $appointment->advanceRequired(), 'label' => money($appointment->advanceRequired())]
                 : null,
+            ...$this->consultationFields($appointment),
         ]);
+    }
+
+    /** What the customer sees as the price: a consultation is free, the package price comes later. */
+    private function priceLabel(Appointment $appointment): string
+    {
+        return $appointment->is_consultation ? 'Free consultation' : money($appointment->servicePrice());
+    }
+
+    /** Consultations ask the customer to message the salon on WhatsApp. */
+    private function consultationFields(Appointment $appointment): array
+    {
+        return [
+            'consultation' => (bool) $appointment->is_consultation,
+            'service'      => $appointment->serviceName(),
+            'whatsapp'     => $appointment->is_consultation ? consultation_whatsapp_url($appointment) : null,
+        ];
     }
 
     // ── Manage booking (customer self-service) ──────────────────────────
@@ -271,8 +296,9 @@ class BookingController extends Controller
             'start'          => substr($appointment->slot_start, 0, 5),
             'end'            => substr($appointment->slot_end, 0, 5),
             'stylist'        => $appointment->staff->name ?? null,
-            'price'          => money($appointment->servicePrice()),
+            'price'          => $this->priceLabel($appointment),
             'offer'          => $appointment->discount() > 0 ? $appointment->offer_name : null,
+            ...$this->consultationFields($appointment),
         ]);
     }
 

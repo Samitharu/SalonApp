@@ -68,12 +68,12 @@
                                     @if($service->description)
                                         <div class="menu-item-desc">{{ $service->description }}</div>
                                     @endif
-                                    <div class="duration mt-1"><i class="fa-regular fa-clock" aria-hidden="true"></i>{{ $service->durationLabel() }}</div>
+                                    <div class="duration mt-1"><i class="fa-regular fa-clock" aria-hidden="true"></i>{{ $service->publicDurationLabel() }}</div>
                                     @include('partials.offer-tag')
                                 </div>
                                 <div class="menu-item-meta">
                                     @include('partials.price')
-                                    <a href="{{ route('booking', ['service' => $service->id]) }}" class="btn btn-soft btn-sm mt-2" aria-label="Book {{ $service->name }}">Book</a>
+                                    <a href="{{ route('booking', ['service' => $service->id]) }}" class="btn btn-soft btn-sm mt-2" aria-label="{{ $service->needsConsultation() ? 'Book a consultation for' : 'Book' }} {{ $service->name }}">{{ $service->needsConsultation() ? 'Book consultation' : 'Book' }}</a>
                                 </div>
                             </div>
                         @endforeach

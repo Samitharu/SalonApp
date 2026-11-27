@@ -42,10 +42,14 @@ class OfferPricing
             ->values();
     }
 
-    /** The offer that saves the customer most, if any. Add-ons are never discounted. */
+    /**
+     * The offer that saves the customer most, if any. Add-ons are never
+     * discounted, and nor are consultation-priced packages: their price is
+     * agreed with the customer.
+     */
     public function best(Service $service, Carbon|string|null $date = null): ?Offer
     {
-        if ($service->is_addon) {
+        if ($service->is_addon || $service->needsConsultation()) {
             return null;
         }
 
@@ -70,7 +74,7 @@ class OfferPricing
             ->get();
 
         return $this->ahead
-            ->filter(fn (Offer $o) => !$service->is_addon && ($o->coversAll() || $o->services->contains('id', $service->id)))
+            ->filter(fn (Offer $o) => !$service->is_addon && !$service->needsConsultation() && ($o->coversAll() || $o->services->contains('id', $service->id)))
             ->map(function (Offer $o) use ($service) {
                 $amount = $o->discountOn((float) $service->price);
 

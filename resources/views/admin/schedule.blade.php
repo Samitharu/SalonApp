@@ -96,10 +96,10 @@
                         @endphp
                         <a href="{{ route('admin.appointments.show', $a) }}" class="sch-item st-{{ $a->status }}" role="listitem"
                            style="top: {{ $top }}px; height: {{ $h }}px;"
-                           aria-label="{{ fmt_time($a->slot_start) }} to {{ fmt_time($a->slot_end) }}, {{ $a->customer->name ?? 'Customer' }}, {{ $a->service->name ?? '' }}, {{ status_label($a->status) }}">
+                           aria-label="{{ fmt_time($a->slot_start) }} to {{ fmt_time($a->slot_end) }}, {{ $a->customer->name ?? 'Customer' }}, {{ $a->serviceName('') }}, {{ status_label($a->status) }}">
                             <div class="t">{{ fmt_time($a->slot_start) }}</div>
                             <div class="n truncate">{{ $a->customer->name ?? '—' }}</div>
-                            @if($h >= 60)<div class="s truncate">{{ $a->service->name ?? '' }}</div>@endif
+                            @if($h >= 60)<div class="s truncate">{{ $a->serviceName('') }}</div>@endif
                         </a>
                     @endforeach
                 </div>

@@ -30,7 +30,7 @@
         @endif
         <p class="cat-hero-meta">
             {{ $packages->count() }} {{ \Illuminate\Support\Str::plural('package', $packages->count()) }}
-            · from {{ money($packages->map->priceOn()->min()) }}
+            · {{ \App\Models\Service::fromLabel($packages) }}
         </p>
     </div>
 </section>

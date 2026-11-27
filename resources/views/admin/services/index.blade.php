@@ -71,7 +71,10 @@
                                 </div>
                             </td>
                             <td data-label="Category">{{ $service->category->name ?? '—' }}</td>
-                            <td data-label="Price" class="num fw-600">{{ money($service->price) }}</td>
+                            <td data-label="Price" class="num fw-600">
+                                {{ $service->priceLabel() }}
+                                @if($service->needsConsultation())<div class="table-sub">{{ $service->consultationMinutes() }}-min consultation first</div>@endif
+                            </td>
                             <td data-label="Duration">
                                 {{ $service->durationLabel() }}
                                 @if($service->buffer_minutes)<div class="table-sub">+ {{ $service->buffer_minutes }} min cleanup</div>@endif

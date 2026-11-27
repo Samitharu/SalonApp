@@ -138,6 +138,58 @@ if (!function_exists('initials')) {
     }
 }
 
+if (!function_exists('whatsapp_number')) {
+    /**
+     * The salon's WhatsApp number in the international form wa.me needs
+     * ("94771234567"), or null when none is set. A local number typed with a
+     * leading 0 ("0771234567") gets the Sri Lankan country code.
+     */
+    function whatsapp_number(?string $number = null): ?string
+    {
+        $digits = preg_replace('/\D+/', '', (string) ($number ?? setting('whatsapp')));
+
+        if (str_starts_with($digits, '00')) {
+            $digits = substr($digits, 2);
+        } elseif (str_starts_with($digits, '0')) {
+            $digits = '94' . substr($digits, 1);
+        }
+
+        return strlen($digits) >= 8 ? $digits : null;
+    }
+}
+
+if (!function_exists('whatsapp_url')) {
+    /** Link that opens a WhatsApp chat with the salon, with an optional message typed in. */
+    function whatsapp_url(?string $text = null): ?string
+    {
+        $number = whatsapp_number();
+        if (!$number) {
+            return null;
+        }
+
+        return 'https://wa.me/' . $number . ($text ? '?text=' . rawurlencode($text) : '');
+    }
+}
+
+if (!function_exists('consultation_whatsapp_url')) {
+    /** WhatsApp chat about a booked consultation, with its details already typed. */
+    function consultation_whatsapp_url(\App\Models\Appointment $a): ?string
+    {
+        $a->loadMissing(['service', 'customer']);
+        $date = \Carbon\Carbon::parse($a->appointment_date);
+
+        return whatsapp_url(sprintf(
+            'Hi %s, I have booked a consultation for %s on %s at %s (reference %s). %s',
+            setting('salon_name', 'there'),
+            $a->service->name ?? 'a package',
+            $date->format('l, j F'),
+            fmt_time($a->slot_start),
+            $a->appointment_no,
+            'I would like to discuss the details and price.'
+        ));
+    }
+}
+
 if (!function_exists('normalize_phone')) {
     function normalize_phone(?string $phone): string
     {

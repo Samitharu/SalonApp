@@ -16,9 +16,12 @@ class Appointment extends Model
         'appointment_no',
         'customer_id',
         'service_id',
+        'is_consultation',
         'offer_id',
         'offer_name',
         'discount_amount',
+        'agreed_price',
+        'consultation_id',
         'staff_id',
         'appointment_date',
         'slot_start',
@@ -51,6 +54,8 @@ class Appointment extends Model
 
     protected $casts = [
         'walk_in'       => 'boolean',
+        'is_consultation' => 'boolean',
+        'agreed_price'  => 'decimal:2',
         'started_at'    => 'datetime',
         'completed_at'  => 'datetime',
         'paid_at'       => 'datetime',
@@ -111,12 +116,86 @@ class Appointment extends Model
     }
 
     /**
+     * SQL for the main service's price before any offer: nothing for a
+     * consultation, the agreed price when one was set, else the service's price.
+     */
+    public const BASE_PRICE_SQL = 'CASE WHEN appointments.is_consultation = 1 THEN 0 ELSE COALESCE(appointments.agreed_price, services.price) END';
+
+    /**
      * SQL expression for an appointment's bill total: the amount charged once
      * fully paid, otherwise service price less any offer + extras (an advance
      * alone is not the bill). Needs a join on services and the "ai" extras subquery from
      * scopeWithBillTotals().
      */
-    public const BILL_TOTAL_SQL = "CASE WHEN appointments.payment_status = 'paid' AND appointments.amount_paid IS NOT NULL THEN appointments.amount_paid ELSE (CASE WHEN services.price > appointments.discount_amount THEN services.price - appointments.discount_amount ELSE 0 END) + COALESCE(ai.extras, 0) END";
+    public const BILL_TOTAL_SQL = "CASE WHEN appointments.payment_status = 'paid' AND appointments.amount_paid IS NOT NULL THEN appointments.amount_paid ELSE (CASE WHEN (" . self::BASE_PRICE_SQL . ') > appointments.discount_amount THEN (' . self::BASE_PRICE_SQL . ') - appointments.discount_amount ELSE 0 END) + COALESCE(ai.extras, 0) END';
+
+    /** The consultation this booking was made from. */
+    public function consultation()
+    {
+        return $this->belongsTo(Appointment::class, 'consultation_id');
+    }
+
+    /** The booking this consultation was turned into. */
+    public function convertedBooking()
+    {
+        return $this->hasOne(Appointment::class, 'consultation_id');
+    }
+
+    /** Staff can turn a consultation into the real booking once, unless it was cancelled or missed. */
+    public function canConvert(): bool
+    {
+        return $this->is_consultation
+            && !in_array($this->status, ['cancelled', 'no_show'], true)
+            && !$this->convertedBooking()->exists();
+    }
+
+    /** "Bridal Dressing" or "Bridal Dressing consultation". */
+    public function serviceName(string $fallback = '—'): string
+    {
+        if (!$this->service) {
+            return $fallback;
+        }
+
+        return $this->service->name . ($this->is_consultation ? ' consultation' : '');
+    }
+
+    /** How many minutes this visit is booked for. */
+    public function bookedMinutes(): int
+    {
+        return (int) abs(\Carbon\Carbon::parse($this->slot_start)->diffInMinutes(\Carbon\Carbon::parse($this->slot_end)));
+    }
+
+    /**
+     * Whether moving this booking to $service keeps it a consultation, and how
+     * long it then takes. Keeping the service keeps its kind, and a package at an
+     * agreed price keeps the length staff set for it; another service is booked
+     * like a new booking of it.
+     *
+     * @return array{0: bool, 1: int} [consultation, minutes]
+     */
+    public function lengthFor(Service $service): array
+    {
+        if ((int) $this->service_id !== (int) $service->id) {
+            $consultation = $service->needsConsultation();
+
+            return [$consultation, $service->slotMinutes($consultation)];
+        }
+
+        if ($this->hasAgreedPrice()) {
+            return [false, $this->bookedMinutes() ?: $service->slotMinutes()];
+        }
+
+        return [(bool) $this->is_consultation, $service->slotMinutes((bool) $this->is_consultation)];
+    }
+
+    /** "5 hr", or "30 min consultation" — how long this visit is booked for. */
+    public function durationLabel(): string
+    {
+        $minutes = $this->bookedMinutes();
+        $label = $minutes < 60 ? $minutes . ' min' : intdiv($minutes, 60) . ' hr' . ($minutes % 60 ? ' ' . ($minutes % 60) . ' min' : '');
+
+        return $this->is_consultation ? $label . ' consultation' : $label;
+    }
 
     public const PAYMENT_STATUSES = ['unpaid', 'partial', 'paid'];
 
@@ -130,16 +209,34 @@ class Appointment extends Model
         return $this->belongsTo(Offer::class);
     }
 
+    /**
+     * The main service's price before any offer: free for a consultation,
+     * the price agreed with the customer when there is one, else the service's.
+     */
+    public function basePrice(): float
+    {
+        if ($this->is_consultation) {
+            return 0.0;
+        }
+
+        return round((float) ($this->agreed_price ?? $this->service->price ?? 0), 2);
+    }
+
+    public function hasAgreedPrice(): bool
+    {
+        return !$this->is_consultation && $this->agreed_price !== null;
+    }
+
     /** What the offer takes off the service. Saved when booked, so it outlasts the offer. */
     public function discount(): float
     {
-        return round(min((float) $this->discount_amount, (float) ($this->service->price ?? 0)), 2);
+        return round(min((float) $this->discount_amount, $this->basePrice()), 2);
     }
 
     /** The service's price for this booking, after any offer. */
     public function servicePrice(): float
     {
-        return round((float) ($this->service->price ?? 0) - $this->discount(), 2);
+        return round($this->basePrice() - $this->discount(), 2);
     }
 
     public function payments()

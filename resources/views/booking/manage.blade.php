@@ -33,18 +33,22 @@
                 </div>
                 <div class="card-body">
                     <dl class="kv">
-                        <div><dt>Service</dt><dd>{{ $a->service->name ?? '—' }}</dd></div>
+                        <div><dt>Service</dt><dd>{{ $a->serviceName() }}</dd></div>
                         <div><dt>Date</dt><dd>{{ $date->format('l, j F Y') }}</dd></div>
                         <div><dt>Time</dt><dd>{{ fmt_time($a->slot_start) }} – {{ fmt_time($a->slot_end) }}</dd></div>
                         <div><dt>Stylist</dt><dd>{{ $a->staff->name ?? 'Assigned on arrival' }}</dd></div>
                         @if($a->discount() > 0)
-                            <div><dt>Usual price</dt><dd>{{ money($a->service->price) }}</dd></div>
+                            <div><dt>Usual price</dt><dd>{{ money($a->basePrice()) }}</dd></div>
                             <div><dt>{{ $a->offer_name ?: 'Offer' }}</dt><dd>− {{ money($a->discount()) }}</dd></div>
                         @endif
                         @foreach($a->items as $item)
                             <div><dt>Extra: {{ $item->name }}@if($item->quantity > 1) × {{ $item->quantity }}@endif</dt><dd>{{ money($item->lineTotal()) }}</dd></div>
                         @endforeach
-                        <div><dt>{{ $a->payment_status === 'paid' ? 'Paid' : 'Total' }}</dt><dd>{{ money($a->total()) }}</dd></div>
+                        @if($a->is_consultation && $a->total() <= 0)
+                            <div><dt>Price</dt><dd>Free consultation</dd></div>
+                        @else
+                            <div><dt>{{ $a->payment_status === 'paid' ? 'Paid' : ($a->hasAgreedPrice() ? 'Agreed price' : 'Total') }}</dt><dd>{{ money($a->total()) }}</dd></div>
+                        @endif
                         @if($a->payment_status === 'partial')
                             <div><dt>Advance paid</dt><dd>{{ money($a->paidSoFar()) }}</dd></div>
                             <div><dt>Balance at the salon</dt><dd>{{ money($a->balanceDue()) }}</dd></div>
@@ -56,7 +60,7 @@
                             <div class="advance-box-head">
                                 <i class="fa-solid fa-hand-holding-dollar" aria-hidden="true"></i>
                                 <div><strong>Advance needed: {{ money($a->advanceOutstanding()) }}</strong>
-                                    <div class="text-sm">{{ $a->service->name }} needs an advance to secure your slot. Use your reference <strong class="mono">{{ $a->appointment_no }}</strong> as the payment note — the salon confirms your booking once it arrives.</div></div>
+                                    <div class="text-sm">{{ $a->serviceName() }} needs an advance to secure your slot. Use your reference <strong class="mono">{{ $a->appointment_no }}</strong> as the payment note — the salon confirms your booking once it arrives.</div></div>
                             </div>
                             @if(setting('bank_details'))
                                 <div class="advance-box-section"><div class="label">Bank transfer</div><div class="pre-line">{{ setting('bank_details') }}</div></div>
@@ -71,6 +75,13 @@
                     @elseif($upcoming && $a->advancePaid() > 0)
                         <div class="alert alert-success mt-4"><i class="fa-solid fa-circle-check" aria-hidden="true"></i><div>Advance of {{ money($a->advancePaid()) }} received — thank you.</div></div>
                     @endif
+
+                    @if($a->is_consultation && $a->convertedBooking)
+                        <div class="alert alert-success mt-4"><i class="fa-solid fa-circle-check" aria-hidden="true"></i>
+                            <div>Your {{ $a->service->name ?? 'package' }} is booked at the agreed price: reference <strong class="mono">{{ $a->convertedBooking->appointment_no }}</strong>. Look it up with that reference to see the details.</div></div>
+                    @elseif($upcoming && $a->is_consultation)
+                        @include('partials.consultation-contact', ['url' => consultation_whatsapp_url($a) ?? ''])
+                    @endif
                 </div>
 
                 @if($upcoming)
@@ -80,7 +91,7 @@
                                 <a href="{{ route('booking.edit') }}" class="btn btn-primary"><i class="fa-solid fa-pen-to-square" aria-hidden="true"></i> Change booking</a>
                                 <form method="POST" action="{{ route('booking.cancel') }}"
                                       data-confirm="Cancel this booking?"
-                                      data-confirm-message="Your {{ $a->service->name ?? '' }} appointment on {{ $date->format('j M') }} will be released."
+                                      data-confirm-message="Your {{ $a->serviceName('') }} appointment on {{ $date->format('j M') }} will be released."
                                       data-confirm-button="Cancel booking">
                                     @csrf
                                     <button type="submit" class="btn btn-danger-soft" data-loading="Cancelling…">Cancel booking</button>

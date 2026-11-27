@@ -14,6 +14,9 @@ use Illuminate\Validation\Rule;
 
 class ServiceController extends Controller
 {
+    /** Lengths offered for a consultation, in minutes. */
+    public const CONSULTATION_LENGTHS = [15, 30, 45, 60, 90, 120];
+
     public function index(Request $request)
     {
         $request->validate([
@@ -38,7 +41,7 @@ class ServiceController extends Controller
     public function create()
     {
         return view('admin.services.form', [
-            'service'    => new Service(['is_active' => true, 'duration_minutes' => 30]),
+            'service'    => new Service(['is_active' => true, 'duration_minutes' => 30, 'price_type' => 'fixed', 'consultation_minutes' => 30]),
             'categories' => ServiceCategory::orderBy('name')->get(),
             'products'   => $this->productOptions(),
         ]);
@@ -60,7 +63,7 @@ class ServiceController extends Controller
 
             return $service;
         });
-        SystemLog::record('service.created', "Service \"{$service->name}\" created (" . money($service->price) . ", {$service->duration_minutes} min)", $service,
+        SystemLog::record('service.created', "Service \"{$service->name}\" created (" . $service->priceLabel() . ", {$service->duration_minutes} min)", $service,
             $recipe ? ['products' => $this->recipeSummary($recipe)] : []);
 
         return redirect()->route('admin.services.index')->with('success', 'Service "' . $data['name'] . '" created.');
@@ -185,10 +188,15 @@ class ServiceController extends Controller
 
     private function validated(Request $request): array
     {
+        $consultation = $request->input('price_type') === 'consultation';
+
         $data = $request->validate([
             'name'                => 'required|string|max:120',
             'service_category_id' => 'nullable|integer|exists:service_categories,id',
-            'price'               => 'required|numeric|min:0|max:9999999',
+            'price_type'          => ['nullable', Rule::in(array_keys(Service::PRICE_TYPES))],
+            // Priced on consultation: the price is only a "from" price, and optional.
+            'price'               => ($consultation ? 'nullable' : 'required') . '|numeric|min:0|max:9999999',
+            'consultation_minutes' => ['nullable', 'integer', Rule::in(self::CONSULTATION_LENGTHS)],
             'duration_minutes'    => 'required|integer|min:5|max:720',
             'buffer_minutes'      => 'nullable|integer|in:0,5,10,15,20,30,45,60',
             'description'         => 'nullable|string|max:1000',
@@ -206,9 +214,13 @@ class ServiceController extends Controller
         ]);
 
         unset($data['image']);
+        $data['price_type'] = $data['price_type'] ?? 'fixed';
+        $data['price'] = round((float) ($data['price'] ?? 0), 2);
+        $data['consultation_minutes'] = (int) ($data['consultation_minutes'] ?? 30);
         $data['advance_type'] = $data['advance_type'] ?? 'none';
         $data['advance_value'] = $data['advance_type'] === 'none' ? 0 : round((float) ($data['advance_value'] ?? 0), 2);
-        if ($data['advance_type'] === 'fixed' && $data['advance_value'] > (float) $data['price']) {
+        // On consultation, a fixed advance is checked against the agreed price instead (and capped by it).
+        if (!$consultation && $data['advance_type'] === 'fixed' && $data['advance_value'] > (float) $data['price']) {
             throw \Illuminate\Validation\ValidationException::withMessages(['advance_value' => 'The advance can’t be more than the price.']);
         }
         $data['is_active']  = $request->boolean('is_active');

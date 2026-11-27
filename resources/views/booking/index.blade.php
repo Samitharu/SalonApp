@@ -11,11 +11,15 @@
         'staffId'   => $editing->staff_id,
         'date'      => \Carbon\Carbon::parse($editing->appointment_date)->toDateString(),
         'start'     => substr($editing->slot_start, 0, 5),
-        'service'   => $editing->service->name ?? '—',
+        'service'   => $editing->serviceName(),
         'stylist'   => $editing->staff->name ?? 'Any stylist',
         'when'      => \Carbon\Carbon::parse($editing->appointment_date)->format('D j M') . ', ' . fmt_time($editing->slot_start),
-        'price'     => money($editing->servicePrice()),
+        'price'     => $editing->is_consultation ? 'Free consultation' : money($editing->servicePrice()),
         'offer'     => $editing->discount() > 0 ? $editing->offer_name : null,
+        // Same service keeps the booking's kind and price, whatever the date.
+        'consultation' => (bool) $editing->is_consultation,
+        'fixed'     => $editing->is_consultation || $editing->hasAgreedPrice(),
+        'duration'  => $editing->durationLabel(),
     ] : null;
     $pricing = app(\App\Services\OfferPricing::class);
     $lastDate = collect($dates)->last()['date'] ?? now()->toDateString();
@@ -35,9 +39,10 @@
         'services'  => $allServices->mapWithKeys(fn ($s) => [$s->id => [
             'id'       => $s->id,
             'name'     => $s->name,
-            'price'    => money($s->price),
-            'duration' => $s->durationLabel(),
-            'minutes'  => (int) $s->duration_minutes,
+            'price'    => $s->needsConsultation() ? 'Free consultation' : money($s->price),
+            'duration' => $s->publicDurationLabel(),
+            'minutes'  => $s->slotMinutes($s->needsConsultation()),
+            'consultation' => $s->needsConsultation(),
             'offers'   => $pricing->windows($s, $lastDate),
         ]]),
         'staff' => $staff->mapWithKeys(fn ($s) => [$s->id => ['id' => $s->id, 'name' => $s->name]]),
@@ -320,7 +325,7 @@
                         <div class="line"><i class="fa-regular fa-clock" aria-hidden="true"></i><span data-sum="time">Time not chosen</span></div>
                     </div>
                     <div class="summary-total"><span>Total</span><span class="tabular" data-sum="price"></span></div>
-                    <p class="text-xs text-muted mt-2">Pay at the salon after your appointment.</p>
+                    <p class="text-xs text-muted mt-2" data-sum="note">Pay at the salon after your appointment.</p>
                 </div>
                 {{-- Next step, right under the total (steps 1–2; step 3 confirms under the form). --}}
                 <div class="summary-action" id="summaryAction">
@@ -340,6 +345,7 @@
                 <p class="text-muted mt-2" id="confirmLead">Show this QR code or reference when you arrive.</p>
             </div>
             <div class="ticket-body">
+                <div>
                 <dl class="kv">
                     <div><dt>Reference</dt><dd><span class="ticket-ref" data-conf="ref"></span></dd></div>
                     <div><dt>Status</dt><dd data-conf="status"></dd></div>
@@ -365,6 +371,8 @@
                         <div class="advance-box-section text-sm">You can pay the advance in cash at the salon{{ setting('salon_phone') ? ', or call ' . setting('salon_phone') . ' for bank details' : '' }}.</div>
                     @endif
                 </div>
+                @include('partials.consultation-contact', ['url' => null])
+            </div>
                 <div class="ticket-qr">
                     <div class="qr-box" id="qrBox" aria-label="Booking QR code" role="img"></div>
                 </div>

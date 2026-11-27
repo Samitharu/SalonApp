@@ -20,22 +20,45 @@ class BookingService
      * $data keys:
      *   name, phone, email?, notes?, date (Y-m-d), start (H:i), staff_id?,
      *   type (online|phone|counter), status, walk_in?, job_number?,
-     *   started_at?, created_by_admin_id?
+     *   started_at?, created_by_admin_id?,
+     *   agreed_price? (the price agreed with the customer; replaces the
+     *   service's price and any offer), consultation_id? (the consultation
+     *   this booking comes from; it is marked completed and linked),
+     *   duration_minutes? (with an agreed price: how long the package takes,
+     *   instead of the service's usual duration)
      * $slotOptions are passed to SlotService (not_before, step).
+     *
+     * A service priced on consultation, booked without an agreed price, is
+     * booked as a consultation: its short consultation slot, free.
      *
      * @throws RuntimeException with a customer-safe message when the slot is gone.
      */
     public static function book(Service $service, array $data, array $slotOptions = []): Appointment
     {
         $date = Carbon::parse($data['date'])->toDateString();
-        $slotOptions += ['buffer' => SlotService::bufferFor($service)];
+        $agreed = isset($data['agreed_price']) && $data['agreed_price'] !== '' ? round((float) $data['agreed_price'], 2) : null;
+        $consultation = $agreed === null && $service->needsConsultation();
+        // At an agreed price staff also decide how long the package takes.
+        $minutes = $agreed !== null && !empty($data['duration_minutes'])
+            ? max(5, (int) $data['duration_minutes'])
+            : $service->slotMinutes($consultation);
+        $slotOptions += ['buffer' => SlotService::bufferFor($service, $consultation)];
 
         try {
-            return Cache::lock('booking-lock:' . $date, 10)->block(5, function () use ($service, $data, $slotOptions, $date) {
-                return DB::transaction(function () use ($service, $data, $slotOptions, $date) {
+            return Cache::lock('booking-lock:' . $date, 10)->block(5, function () use ($service, $data, $slotOptions, $date, $agreed, $consultation, $minutes) {
+                return DB::transaction(function () use ($service, $data, $slotOptions, $date, $agreed, $consultation, $minutes) {
                     $requestedStaff = !empty($data['staff_id']) ? (int) $data['staff_id'] : null;
 
-                    $slot = SlotService::findSlot($date, $data['start'], (int) $service->duration_minutes, $requestedStaff, $slotOptions);
+                    // Converting a consultation: lock it so it can only become one booking.
+                    $from = null;
+                    if (!empty($data['consultation_id'])) {
+                        $from = Appointment::lockForUpdate()->find((int) $data['consultation_id']);
+                        if (!$from || !$from->canConvert()) {
+                            throw new RuntimeException('This consultation has already been turned into a booking, or it was cancelled.');
+                        }
+                    }
+
+                    $slot = SlotService::findSlot($date, $data['start'], $minutes, $requestedStaff, $slotOptions);
 
                     if (!$slot) {
                         throw new RuntimeException($requestedStaff
@@ -76,7 +99,10 @@ class BookingService
                         'appointment_no'      => Appointment::generateReference(),
                         'customer_id'         => $customer->id,
                         'service_id'          => $service->id,
-                        ...static::offerFields($service, $date),
+                        'is_consultation'     => $consultation,
+                        ...static::offerFields($service, $date, $consultation || $agreed !== null),
+                        'agreed_price'        => $agreed,
+                        'consultation_id'     => $from?->id,
                         'staff_id'            => $staffId,
                         'appointment_date'    => $date,
                         'slot_start'          => $slot['start'] . ':00',
@@ -95,12 +121,16 @@ class BookingService
                     $kind = $appointment->walk_in ? 'Walk-in' : ucfirst($appointment->type) . ' booking';
                     SystemLog::record(
                         'appointment.created',
-                        "{$kind} {$appointment->appointment_no} for {$customer->name}: {$service->name} on "
+                        "{$kind} {$appointment->appointment_no} for {$customer->name}: {$service->name}" . ($consultation ? ' consultation' : '') . ' on '
                             . Carbon::parse($date)->format('D j M Y') . ' at ' . fmt_time($slot['start']),
                         $appointment,
-                        array_filter(['service' => $service->name, 'date' => $date, 'start' => $slot['start'], 'staff_id' => $staffId, 'status' => $appointment->status, 'offer' => $appointment->offer_name, 'discount' => $appointment->offer_name ? (float) $appointment->discount_amount : null]),
+                        array_filter(['service' => $service->name, 'consultation' => $consultation ?: null, 'agreed_price' => $agreed, 'from_consultation' => $from?->appointment_no, 'date' => $date, 'start' => $slot['start'], 'staff_id' => $staffId, 'status' => $appointment->status, 'offer' => $appointment->offer_name, 'discount' => $appointment->offer_name ? (float) $appointment->discount_amount : null], fn ($v) => $v !== null && $v !== ''),
                         actor: SystemLog::customerActor($customer),
                     );
+
+                    if ($from) {
+                        static::closeConsultation($from, $appointment);
+                    }
 
                     return $appointment;
                 });
@@ -110,9 +140,31 @@ class BookingService
         }
     }
 
-    /** The best offer for this service on the visit date, as saved on the booking. */
-    private static function offerFields(Service $service, string $date): array
+    /** The consultation is done once it has become a booking. */
+    private static function closeConsultation(Appointment $consultation, Appointment $booking): void
     {
+        if (in_array($consultation->status, ['pending', 'confirmed', 'in_progress'], true)) {
+            $consultation->update(['status' => 'completed', 'completed_at' => $consultation->completed_at ?? now()]);
+        }
+
+        SystemLog::record(
+            'appointment.converted',
+            "Consultation {$consultation->appointment_no} turned into booking {$booking->appointment_no} at " . money($booking->agreed_price ?? 0),
+            $consultation,
+            ['booking' => $booking->appointment_no, 'agreed_price' => (float) $booking->agreed_price],
+        );
+    }
+
+    /**
+     * The best offer for this service on the visit date, as saved on the booking.
+     * None when the price is fixed some other way (a consultation, an agreed price).
+     */
+    private static function offerFields(Service $service, string $date, bool $noOffer = false): array
+    {
+        if ($noOffer) {
+            return ['offer_id' => null, 'offer_name' => null, 'discount_amount' => 0];
+        }
+
         $offer = $service->offerOn($date);
 
         return [
@@ -155,18 +207,24 @@ class BookingService
     public static function reschedule(Appointment $appointment, Service $service, string $date, string $start, ?int $staffId, string $by, array $slotOptions = []): Appointment
     {
         $date = Carbon::parse($date)->toDateString();
-        $slotOptions += ['buffer' => SlotService::bufferFor($service), 'ignore_id' => $appointment->id];
+        // Same service: a consultation stays one, and an agreed price is kept.
+        // Another service is priced (or consulted on) like a new booking of it.
+        // An agreed price also keeps the length staff set for the package.
+        $sameService = (int) $appointment->service_id === (int) $service->id;
+        [$consultation, $minutes] = $appointment->lengthFor($service);
+        $agreed = $sameService && !$consultation ? $appointment->agreed_price : null;
+        $slotOptions += ['buffer' => SlotService::bufferFor($service, $consultation), 'ignore_id' => $appointment->id];
 
         try {
-            return Cache::lock('booking-lock:' . $date, 10)->block(5, function () use ($appointment, $service, $date, $start, $staffId, $by, $slotOptions) {
-                return DB::transaction(function () use ($appointment, $service, $date, $start, $staffId, $by, $slotOptions) {
+            return Cache::lock('booking-lock:' . $date, 10)->block(5, function () use ($appointment, $service, $date, $start, $staffId, $by, $slotOptions, $consultation, $agreed, $minutes) {
+                return DB::transaction(function () use ($appointment, $service, $date, $start, $staffId, $by, $slotOptions, $consultation, $agreed, $minutes) {
                     $appointment->refresh();
 
                     if (!$appointment->isChangeable()) {
                         throw new RuntimeException('This booking can no longer be changed.');
                     }
 
-                    $slot = SlotService::findSlot($date, $start, (int) $service->duration_minutes, $staffId, $slotOptions);
+                    $slot = SlotService::findSlot($date, $start, $minutes, $staffId, $slotOptions);
 
                     if (!$slot) {
                         throw new RuntimeException($staffId
@@ -210,8 +268,10 @@ class BookingService
 
                     $samePrice = (int) $appointment->service_id === (int) $service->id && $before['date'] === $date;
 
-                    $appointment->update(array_merge($samePrice ? [] : static::offerFields($service, $date), [
+                    $appointment->update(array_merge($samePrice ? [] : static::offerFields($service, $date, $consultation || $agreed !== null), [
                         'service_id'       => $service->id,
+                        'is_consultation'  => $consultation,
+                        'agreed_price'     => $agreed,
                         'staff_id'         => $newStaff,
                         'appointment_date' => $date,
                         'slot_start'       => $slot['start'] . ':00',

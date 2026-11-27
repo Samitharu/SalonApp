@@ -47,7 +47,7 @@
                                 <div class="fw-600">{{ \Carbon\Carbon::parse($a->appointment_date)->format('D j M Y') }}</div>
                                 <div class="table-sub">{{ fmt_time($a->slot_start) }} · <span class="mono">{{ $a->appointment_no }}</span></div>
                             </td>
-                            <td data-label="Service">{{ $a->service->name ?? '—' }}</td>
+                            <td data-label="Service">{{ $a->serviceName() }}</td>
                             <td data-label="Stylist">{{ $a->staff->name ?? '—' }}</td>
                             <td data-label="Status">@include('partials.status', ['status' => $a->status])</td>
                             <td data-label="Total" class="num">

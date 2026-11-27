@@ -194,7 +194,7 @@ class CashierController extends Controller
             'job_number'     => $a->job_number ?? '—',
             'customer_name'  => $a->customer->name ?? '—',
             'customer_phone' => $a->customer->phone ?? '—',
-            'service_name'   => $a->service->name ?? '—',
+            'service_name'   => $a->serviceName(),
             'base_price'     => $charges['base_price'],
             'base_label'     => $charges['base_label'],
             'offer_name'     => $charges['offer_name'],

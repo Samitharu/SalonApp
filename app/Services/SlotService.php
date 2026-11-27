@@ -153,9 +153,13 @@ class SlotService
         return max(0, min(120, (int) setting('buffer_minutes', 0)));
     }
 
-    /** Cleanup after a given service: its own value, or the salon default. */
-    public static function bufferFor(?Service $service): int
+    /** Cleanup after a given service: its own value, or the salon default. None after a consultation. */
+    public static function bufferFor(?Service $service, bool $consultation = false): int
     {
+        if ($consultation) {
+            return 0;
+        }
+
         if ($service && $service->buffer_minutes !== null) {
             return max(0, min(120, (int) $service->buffer_minutes));
         }
@@ -184,7 +188,7 @@ class SlotService
             ->whereDate('appointment_date', $date)
             ->whereNotIn('status', ['cancelled', 'no_show'])
             ->when($ignoreId, fn ($q) => $q->where('id', '!=', $ignoreId))
-            ->get(['id', 'service_id', 'staff_id', 'customer_id', 'slot_start', 'slot_end', 'status', 'started_at'])
+            ->get(['id', 'service_id', 'is_consultation', 'staff_id', 'customer_id', 'slot_start', 'slot_end', 'status', 'started_at'])
             ->map(function ($a) use ($date, $default, $now, $isToday) {
                 $start = Carbon::parse("$date {$a->slot_start}");
                 $end   = Carbon::parse("$date {$a->slot_end}");
@@ -202,7 +206,8 @@ class SlotService
                     }
                 }
 
-                $buffer = ($a->service && $a->service->buffer_minutes !== null) ? (int) $a->service->buffer_minutes : $default;
+                $buffer = $a->is_consultation ? 0
+                    : (($a->service && $a->service->buffer_minutes !== null) ? (int) $a->service->buffer_minutes : $default);
 
                 return [
                     'id'          => $a->id,

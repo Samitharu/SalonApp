@@ -21,6 +21,9 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class AppointmentController extends Controller
 {
+    /** Longest package staff can book at an agreed price (12 hours). */
+    public const MAX_PACKAGE_MINUTES = 720;
+
     public function index(Request $request)
     {
         $filters = $request->validate([
@@ -43,11 +46,23 @@ class AppointmentController extends Controller
 
     public function create(Request $request)
     {
+        // ?consultation=ID: turn that consultation into the booking, at the agreed price.
+        $from = null;
+        if ($request->filled('consultation')) {
+            $from = Appointment::with(['customer', 'service', 'staff'])->find((int) $request->query('consultation'));
+
+            if (!$from || !$from->canConvert()) {
+                return redirect()->route('admin.appointments.index')
+                    ->with('error', 'That consultation can’t be turned into a booking: it was cancelled, missed, or already booked.');
+            }
+        }
+
         return view('admin.appointments.create', [
             'services' => Service::bookable()->orderBy('name')->get(),
             'staff'    => Staff::where('is_active', 1)->orderBy('name')->get(['id', 'name']),
             'date'     => $request->query('date', now()->toDateString()),
-            'walkin'   => $request->boolean('walkin'),
+            'walkin'   => $from ? false : $request->boolean('walkin'),
+            'from'     => $from,
         ]);
     }
 
@@ -60,19 +75,34 @@ class AppointmentController extends Controller
             'staff_id'   => 'nullable|integer|exists:staff,id',
             'walkin'     => 'nullable|boolean',
             'ignore'     => 'nullable|integer',
+            'kind'       => 'nullable|in:consultation,full',
+            'minutes'    => 'nullable|integer|min:5|max:' . self::MAX_PACKAGE_MINUTES,
         ]);
 
         $service = Service::findOrFail($data['service_id']);
         $walkin  = !empty($data['walkin']);
 
-        $options = $this->slotOptions($walkin ? now()->toDateString() : $data['date'], $walkin) + ['buffer' => SlotService::bufferFor($service)];
+        // Rescheduling keeps the booking's kind (and an agreed package's length) for the
+        // same service; a new booking of a consultation-priced package is a consultation
+        // unless booked in full, for as long as staff say.
+        $current = !empty($data['ignore']) ? Appointment::find((int) $data['ignore']) : null;
+        if ($current) {
+            [$consultation, $minutes] = $current->lengthFor($service);
+            $agreed = (int) $current->service_id === (int) $service->id && $current->hasAgreedPrice();
+        } else {
+            $agreed = ($data['kind'] ?? null) === 'full';
+            $consultation = $service->needsConsultation() && !$agreed;
+            $minutes = $agreed && !empty($data['minutes']) ? (int) $data['minutes'] : $service->slotMinutes($consultation);
+        }
+
+        $options = $this->slotOptions($walkin ? now()->toDateString() : $data['date'], $walkin, $agreed) + ['buffer' => SlotService::bufferFor($service, $consultation)];
         if (!empty($data['ignore'])) {
             $options['ignore_id'] = (int) $data['ignore']; // rescheduling: its own time counts as free
         }
 
         return response()->json(SlotService::availableSlots(
             $walkin ? now()->toDateString() : $data['date'],
-            (int) $service->duration_minutes,
+            $minutes,
             $data['staff_id'] ?? null,
             $options
         ));
@@ -114,7 +144,8 @@ class AppointmentController extends Controller
             $appointment = BookingService::reschedule(
                 $appointment, $service, $data['date'], $data['start_time'],
                 isset($data['staff_id']) ? (int) $data['staff_id'] : null,
-                'admin', $this->slotOptions($data['date'], false)
+                'admin', $this->slotOptions($data['date'], false,
+                    (int) $appointment->service_id === (int) $service->id && $appointment->hasAgreedPrice())
             );
         } catch (RuntimeException $e) {
             return back()->withInput()->with('error', $e->getMessage());
@@ -140,16 +171,30 @@ class AppointmentController extends Controller
             'staff_id'   => 'nullable|integer|exists:staff,id',
             'notes'      => 'nullable|string|max:500',
             'type'       => 'required|in:phone,counter,online',
+            // Consultation-priced packages: a consultation, or the package at an agreed price.
+            'kind'            => 'nullable|in:consultation,full',
+            'consultation_id' => 'nullable|integer|exists:appointments,id',
+            'agreed_price'    => 'nullable|required_if:kind,full|required_with:consultation_id|numeric|min:0|max:9999999',
+            'duration_minutes' => 'nullable|integer|min:5|max:' . self::MAX_PACKAGE_MINUTES,
         ], [
             'start_time.required' => 'Please choose a time slot.',
             'phone.regex'         => 'Please enter a valid phone number.',
             'email.required'      => 'Enter the customer’s email so the confirmation can be sent.',
+            'agreed_price.required_if'   => 'Enter the price agreed with the customer.',
+            'agreed_price.required_with' => 'Enter the price agreed with the customer.',
         ]);
 
         $service = Service::bookable()->find($data['service_id']);
         if (!$service) {
             return back()->withInput()->with('error', 'That service can’t be booked on its own.');
         }
+
+        // An agreed price only applies to a consultation-priced package, or when
+        // turning a consultation into its booking (which may end up another service).
+        $converting = !empty($data['consultation_id']);
+        $agreed = ($converting || ($service->needsConsultation() && ($data['kind'] ?? null) === 'full'))
+            ? round((float) $data['agreed_price'], 2)
+            : null;
 
         $date = $walkin ? now()->toDateString() : $data['date'];
 
@@ -164,6 +209,9 @@ class AppointmentController extends Controller
             'type'                => $walkin ? 'counter' : $data['type'],
             'status'              => 'confirmed',
             'created_by_admin_id' => $request->user('admin')->id,
+            'agreed_price'        => $agreed,
+            'duration_minutes'    => $agreed !== null ? ($data['duration_minutes'] ?? null) : null,
+            'consultation_id'     => $converting ? (int) $data['consultation_id'] : null,
         ];
 
         // Walk-in: starts now with a job number, like the stylist portal.
@@ -177,14 +225,20 @@ class AppointmentController extends Controller
         }
 
         try {
-            $appointment = BookingService::book($service, $booking, $this->slotOptions($date, $walkin));
+            $appointment = BookingService::book($service, $booking, $this->slotOptions($date, $walkin, $agreed !== null));
         } catch (RuntimeException $e) {
             return back()->withInput()->with('error', $e->getMessage());
         }
 
+        if ($converting) {
+            return redirect()->route('admin.appointments.show', $appointment)->with('success',
+                'Booking ' . $appointment->appointment_no . ' created at ' . money($agreed) . ' from consultation '
+                . ($appointment->consultation->appointment_no ?? '') . ', which is now marked completed.' . $this->emailNote($appointment));
+        }
+
         return redirect()->route('admin.appointments.show', $appointment)->with('success', $walkin
             ? 'Walk-in started for ' . $data['name'] . '. Job number ' . $appointment->job_number . '.'
-            : 'Appointment ' . $appointment->appointment_no . ' created.' . $this->emailNote($appointment));
+            : ($appointment->is_consultation ? 'Consultation ' : 'Appointment ') . $appointment->appointment_no . ' created.' . $this->emailNote($appointment));
     }
 
     /** Tells staff, honestly, what happens with the confirmation email. */
@@ -282,7 +336,7 @@ class AppointmentController extends Controller
 
     public function show(Appointment $appointment)
     {
-        $appointment->load(['customer', 'service', 'staff', 'items', 'feedback', 'payments']);
+        $appointment->load(['customer', 'service', 'staff', 'items', 'feedback', 'payments', 'consultation', 'convertedBooking']);
 
         $history = Appointment::with('service')
             ->where('customer_id', $appointment->customer_id)
@@ -320,7 +374,7 @@ class AppointmentController extends Controller
         $staffId = $data['staff_id'] ?? null;
 
         if ($staffId && (int) $staffId !== (int) $appointment->staff_id && $this->isActive($appointment)) {
-            $clash = SlotService::stylistConflict((int) $staffId, $appointment->appointment_date, $appointment->slot_start, $appointment->slot_end, $appointment->id, SlotService::bufferFor($appointment->service));
+            $clash = SlotService::stylistConflict((int) $staffId, $appointment->appointment_date, $appointment->slot_start, $appointment->slot_end, $appointment->id, SlotService::bufferFor($appointment->service, (bool) $appointment->is_consultation));
 
             if ($clash) {
                 return back()->with('error', SlotService::describeConflict($clash, 'That stylist'));
@@ -438,8 +492,8 @@ class AppointmentController extends Controller
                         substr($a->slot_end, 0, 5),
                         $a->customer->name ?? '',
                         $a->customer->phone ?? '',
-                        $a->service->name ?? '',
-                        $a->service->price ?? '',
+                        $a->serviceName(''),
+                        $a->service ? $a->basePrice() : '',
                         $a->discount() > 0 ? $a->offer_name : '',
                         $a->discount() > 0 ? $a->discount() : '',
                         $a->items->map(fn ($i) => ($i->quantity > 1 ? $i->quantity . ' × ' : '') . $i->name)->implode('; '),
@@ -478,7 +532,7 @@ class AppointmentController extends Controller
             return 'Can’t reopen: the customer has another appointment at this time.';
         }
 
-        $buffer = SlotService::bufferFor($a->service);
+        $buffer = SlotService::bufferFor($a->service, (bool) $a->is_consultation);
 
         if ($a->staff_id) {
             $clash = SlotService::stylistConflict((int) $a->staff_id, $date, $a->slot_start, $a->slot_end, $a->id, $buffer);
@@ -506,13 +560,18 @@ class AppointmentController extends Controller
      * ago; other same-day bookings only offer times that haven't started.
      * BookingService::assertNotPast() enforces the same rule on save.
      */
-    private function slotOptions(string $date, bool $walkin): array
+    /**
+     * $agreed: a package at an agreed price. Staff set its time, so when slots
+     * otherwise follow the service length, they start every 30 minutes instead.
+     */
+    private function slotOptions(string $date, bool $walkin, bool $agreed = false): array
     {
         if ($walkin) {
             return ['step' => 15, 'not_before' => now()->subMinutes(10)];
         }
 
-        return ['not_before' => $date === now()->toDateString() ? now() : null];
+        return ['not_before' => $date === now()->toDateString() ? now() : null]
+            + ($agreed && (int) setting('slot_step', 0) <= 0 ? ['step' => 30] : []);
     }
 
     private function filteredQuery(array $f)

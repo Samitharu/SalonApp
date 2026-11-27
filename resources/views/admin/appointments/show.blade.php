@@ -52,14 +52,43 @@
                 <div class="appt-when-date">{{ $date->format('l, j F Y') }}</div>
                 <div class="appt-when-time">
                     <i class="fa-regular fa-clock" aria-hidden="true"></i> {{ fmt_time($a->slot_start) }} – {{ fmt_time($a->slot_end) }}
-                    <span class="text-muted">· {{ $a->service ? $a->service->durationLabel() : '' }}</span>
+                    <span class="text-muted">· {{ $a->durationLabel() }}</span>
                 </div>
                 <div class="appt-when-meta">
-                    <span><i class="fa-solid fa-scissors" aria-hidden="true"></i> {{ $a->service->name ?? '—' }}</span>
+                    <span><i class="fa-solid fa-scissors" aria-hidden="true"></i> {{ $a->serviceName() }}</span>
                     <span><i class="fa-regular fa-user" aria-hidden="true"></i> {{ $a->staff->name ?? 'Any stylist' }}</span>
                 </div>
             </div>
         </section>
+
+        {{-- Consultation → booking at the agreed price --}}
+        @if($a->is_consultation)
+            <section class="convert-box" aria-label="Consultation">
+                <div class="convert-box-head">
+                    <i class="fa-regular fa-comments" aria-hidden="true"></i>
+                    <div class="grow">
+                        @if($a->convertedBooking)
+                            <strong>Booked at {{ money($a->convertedBooking->agreed_price) }}</strong>
+                            <div class="text-sm">This consultation became booking
+                                <a href="{{ route('admin.appointments.show', $a->convertedBooking) }}" class="chip-code">{{ $a->convertedBooking->appointment_no }}</a>
+                                on {{ \Carbon\Carbon::parse($a->convertedBooking->appointment_date)->format('D j M Y') }} at {{ fmt_time($a->convertedBooking->slot_start) }}.</div>
+                        @elseif(in_array($a->status, ['cancelled', 'no_show'], true))
+                            <strong>Consultation {{ strtolower(status_label($a->status)) }}</strong>
+                            <div class="text-sm">Reopen it to turn it into a booking.</div>
+                        @else
+                            <strong>Free consultation for {{ $a->service->name ?? 'a package' }}</strong>
+                            <div class="text-sm">Agree the package and price with the customer, then turn this into the real booking. The customer was asked to message you on WhatsApp.</div>
+                        @endif
+                    </div>
+                </div>
+                @if($a->canConvert() && admin_can('appointments.manage'))
+                    <div><a href="{{ route('admin.appointments.create', ['consultation' => $a->id]) }}" class="btn btn-primary"><i class="fa-solid fa-calendar-check" aria-hidden="true"></i> Turn into booking</a></div>
+                @endif
+            </section>
+        @elseif($a->consultation)
+            <div class="alert alert-info"><i class="fa-regular fa-comments" aria-hidden="true"></i>
+                <div>Booked at the price agreed in consultation <a href="{{ route('admin.appointments.show', $a->consultation) }}" class="chip-code">{{ $a->consultation->appointment_no }}</a>.</div></div>
+        @endif
 
         @perm('appointments.manage')
         <section class="card">
@@ -95,7 +124,7 @@
                 <dl class="kv">
                     <div><dt>Appointment date</dt><dd>{{ $date->format('D, j M Y') }}</dd></div>
                     <div><dt>Time</dt><dd>{{ fmt_time($a->slot_start) }} – {{ fmt_time($a->slot_end) }}</dd></div>
-                    <div><dt>Service</dt><dd>{{ $a->service->name ?? '—' }}</dd></div>
+                    <div><dt>Service</dt><dd>{{ $a->serviceName() }}</dd></div>
                     <div><dt>Stylist</dt><dd>{{ $a->staff->name ?? 'Unassigned' }}</dd></div>
                     <div><dt>Booked via</dt><dd>{{ $a->walk_in ? 'Walk-in' : ucfirst($a->type) }}</dd></div>
                     @unless($a->walk_in && !$a->confirmationEmail())
@@ -181,8 +210,8 @@
                 <table class="table">
                     <tbody>
                         <tr>
-                            <td><div class="fw-600">{{ $a->service->name ?? 'Service' }}</div><div class="table-sub">Main service</div></td>
-                            <td class="num fw-600">{{ money($a->service->price ?? 0) }}</td>
+                            <td><div class="fw-600">{{ $a->serviceName('Service') }}</div><div class="table-sub">{{ $a->is_consultation ? 'Free consultation' : ($a->hasAgreedPrice() ? 'Main service · agreed price' : 'Main service') }}</div></td>
+                            <td class="num fw-600">{{ money($a->basePrice()) }}</td>
                             <td class="actions"></td>
                         </tr>
                         @if($a->discount() > 0)
@@ -253,7 +282,7 @@
                         <i class="fa-solid {{ $a->advanceOutstanding() > 0 ? 'fa-hand-holding-dollar' : 'fa-circle-check' }}" aria-hidden="true"></i>
                         <div>
                             @if($a->advanceOutstanding() > 0)
-                                <strong>Advance needed:</strong> {{ money($a->advanceRequired()) }} for {{ $a->service->name }}.
+                                <strong>Advance needed:</strong> {{ money($a->advanceRequired()) }} for {{ $a->serviceName() }}.
                                 {{ $a->advancePaid() > 0 ? money($a->advancePaid()) . ' received, ' . money($a->advanceOutstanding()) . ' still to come.' : 'Not received yet.' }}
                             @else
                                 Advance of {{ money($a->advancePaid()) }} received.
@@ -412,7 +441,7 @@
                     <ul style="list-style:none;padding:0;" class="stack-sm">
                         @foreach($history as $h)
                             <li class="row row-between text-sm">
-                                <a href="{{ route('admin.appointments.show', $h) }}">{{ \Carbon\Carbon::parse($h->appointment_date)->format('j M Y') }} · {{ $h->service->name ?? '—' }}</a>
+                                <a href="{{ route('admin.appointments.show', $h) }}">{{ \Carbon\Carbon::parse($h->appointment_date)->format('j M Y') }} · {{ $h->serviceName() }}</a>
                                 @include('partials.status', ['status' => $h->status])
                             </li>
                         @endforeach

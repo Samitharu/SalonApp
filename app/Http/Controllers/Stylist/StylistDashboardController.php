@@ -239,11 +239,13 @@ class StylistDashboardController extends Controller
 
         $stylist = Auth::guard('staff')->user();
         $service = Service::findOrFail($data['service_id']);
-        $buffer  = ['buffer' => SlotService::bufferFor($service)];
+        // A consultation-priced package is booked here as its (short) consultation.
+        $consultation = $service->needsConsultation();
+        $buffer  = ['buffer' => SlotService::bufferFor($service, $consultation)];
 
         if (($data['mode'] ?? 'walkin') === 'walkin') {
             return response()->json(SlotService::availableSlots(
-                now()->toDateString(), (int) $service->duration_minutes, $stylist->id, $this->walkinOptions() + $buffer
+                now()->toDateString(), $service->slotMinutes($consultation), $stylist->id, $this->walkinOptions() + $buffer
             ));
         }
 
@@ -252,7 +254,7 @@ class StylistDashboardController extends Controller
         }
 
         return response()->json(SlotService::availableSlots(
-            $data['date'], (int) $service->duration_minutes, $data['staff_id'] ?? null, $this->laterOptions($data['date']) + $buffer
+            $data['date'], $service->slotMinutes($consultation), $data['staff_id'] ?? null, $this->laterOptions($data['date']) + $buffer
         ));
     }
 
@@ -333,7 +335,7 @@ class StylistDashboardController extends Controller
             'appointment_no' => $appointment->appointment_no,
             'status'         => $appointment->status,
             'customer_name'  => $appointment->customer->name,
-            'service_name'   => $appointment->service->name,
+            'service_name'   => $appointment->serviceName(),
             'stylist_name'   => $appointment->staff->name ?? null,
             'when'           => \Carbon\Carbon::parse($appointment->appointment_date)->format('D j M Y') . ' at ' . fmt_time($appointment->slot_start),
             'mine'           => (int) $appointment->staff_id === (int) $stylist->id,
@@ -377,7 +379,7 @@ class StylistDashboardController extends Controller
             'job_number'     => $a->job_number,
             'customer_name'  => $a->customer->name ?? '—',
             'customer_phone' => $a->customer->phone ?? '—',
-            'service_name'   => $a->service->name ?? '—',
+            'service_name'   => $a->serviceName(),
             'slot_start'     => fmt_time($a->slot_start),
             'slot_end'       => fmt_time($a->slot_end),
             'status'         => $a->status,

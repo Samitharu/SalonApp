@@ -98,7 +98,7 @@
                                 <div class="fw-600">{{ $a->customer->name ?? '—' }}</div>
                                 <div class="table-sub">{{ $a->customer->phone ?? '' }}</div>
                             </td>
-                            <td data-label="Service">{{ $a->service->name ?? '—' }}</td>
+                            <td data-label="Service">{{ $a->serviceName() }}</td>
                             <td data-label="Stylist">
                                 @if($a->staff)
                                     {{ $a->staff->name }}

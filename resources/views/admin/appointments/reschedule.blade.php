@@ -13,7 +13,7 @@
 <div class="page-head">
     <div>
         <h1>Change booking <span class="chip-code">{{ $a->appointment_no }}</span></h1>
-        <p>{{ $a->customer->name ?? 'Customer' }} · currently {{ $a->service->name ?? '—' }}, {{ \Carbon\Carbon::parse($curDate)->format('D j M') }} at {{ fmt_time($a->slot_start) }} with {{ $a->staff->name ?? 'any stylist' }}.</p>
+        <p>{{ $a->customer->name ?? 'Customer' }} · currently {{ $a->serviceName() }}, {{ \Carbon\Carbon::parse($curDate)->format('D j M') }} at {{ fmt_time($a->slot_start) }} with {{ $a->staff->name ?? 'any stylist' }}.</p>
     </div>
     <div class="page-actions">
         <a href="{{ route('admin.appointments.show', $a) }}" class="btn"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Back</a>
@@ -34,10 +34,18 @@
                 <label class="label" for="service_id">Service <span class="req">*</span></label>
                 <select class="select" id="service_id" name="service_id" required>
                     @foreach($services as $s)
-                        <option value="{{ $s->id }}" @selected((string) old('service_id', $a->service_id) === (string) $s->id)>{{ $s->name }} — {{ $s->durationLabel() }} · {{ money($s->price) }}</option>
+                        <option value="{{ $s->id }}" @selected((string) old('service_id', $a->service_id) === (string) $s->id)>{{ $s->name }}{{ (int) $s->id === (int) $a->service_id && $a->is_consultation ? ' consultation' : '' }} — {{ (int) $s->id === (int) $a->service_id ? $a->durationLabel() : $s->durationLabel() }} · {{ (int) $s->id === (int) $a->service_id && ($a->is_consultation || $a->hasAgreedPrice()) ? ($a->is_consultation ? 'free' : money($a->basePrice()) . ' agreed') : $s->priceLabel() }}</option>
                     @endforeach
                 </select>
-                <div class="hint">@if($a->discount() > 0)This booking has {{ $a->offer_name ?: 'an offer' }} ({{ money($a->discount()) }} off). @endif Changing the service or date uses the offers for the new date. Changing only the time or stylist keeps the price.</div>
+                <div class="hint">
+                    @if($a->is_consultation)
+                        Keeping the service keeps this a consultation. To book the package itself, use “Turn into booking” on the consultation instead.
+                    @elseif($a->hasAgreedPrice())
+                        Keeping the service keeps the agreed price of {{ money($a->basePrice()) }}. Choosing another service drops it and uses that service’s price.
+                    @else
+                        @if($a->discount() > 0)This booking has {{ $a->offer_name ?: 'an offer' }} ({{ money($a->discount()) }} off). @endif Changing the service or date uses the offers for the new date. Changing only the time or stylist keeps the price.
+                    @endif
+                </div>
             </div>
             <div class="field">
                 <label class="label" for="date">Date <span class="req">*</span></label>

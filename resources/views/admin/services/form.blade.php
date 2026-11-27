@@ -39,10 +39,37 @@
             <div class="hint">Lower numbers appear first.</div>
         </div>
 
+        @php $priceType = old('price_type', $service->price_type ?? 'fixed'); @endphp
+        <div class="field full">
+            <span class="label" id="price-type-label">Pricing</span>
+            <div class="segmented" role="radiogroup" aria-labelledby="price-type-label">
+                @foreach(\App\Models\Service::PRICE_TYPES as $value => $label)
+                    <label class="{{ $priceType === $value ? 'is-active' : '' }}" data-price-type-option>
+                        <input type="radio" class="sr-only" name="price_type" value="{{ $value }}" @checked($priceType === $value)>
+                        <i class="fa-solid {{ $value === 'fixed' ? 'fa-tag' : 'fa-comments' }}" aria-hidden="true"></i> {{ $label }}
+                    </label>
+                @endforeach
+            </div>
+            <div class="hint" id="priceTypeHint">{{ $priceType === 'consultation'
+                ? 'For packages such as bridal dressing. Customers book a free consultation; after it, use “Turn into booking” on the consultation to book the package at the price you agreed.'
+                : 'Customers see this price and book the service directly.' }}</div>
+        </div>
+
         <div class="field">
-            <label class="label" for="price">Price ({{ setting('currency', 'LKR') }}) <span class="req">*</span></label>
-            <input class="input tabular" type="number" step="0.01" min="0" id="price" name="price" value="{{ old('price', $service->price) }}" required inputmode="decimal" @error('price') aria-invalid="true" @enderror>
-            @error('price')<div class="error-text">{{ $message }}</div>@enderror
+            <label class="label" for="price"><span id="priceLabel">{{ $priceType === 'consultation' ? 'Usual price' : 'Price' }}</span> ({{ setting('currency', 'LKR') }}) <span class="req" id="priceReq" @if($priceType === 'consultation') hidden @endif>*</span><span class="optional" id="priceOpt" @if($priceType !== 'consultation') hidden @endif>(optional)</span></label>
+            <input class="input tabular" type="number" step="0.01" min="0" id="price" name="price" value="{{ old('price', $service->exists || (float) $service->price ? $service->price : '') }}" @if($priceType !== 'consultation') required @endif inputmode="decimal" @error('price') aria-invalid="true" @enderror>
+            @error('price')<div class="error-text">{{ $message }}</div>@else<div class="hint" id="priceHint" @if($priceType !== 'consultation') hidden @endif>For staff only. Customers see “Price on consultation”, never a figure.</div>@enderror
+        </div>
+
+        <div class="field" id="consultField" @if($priceType !== 'consultation') hidden @endif>
+            <label class="label" for="consultation_minutes">Consultation length</label>
+            @php $cm = (int) old('consultation_minutes', $service->consultation_minutes ?: 30); @endphp
+            <select class="select" id="consultation_minutes" name="consultation_minutes">
+                @foreach(\App\Http\Controllers\Admin\ServiceController::CONSULTATION_LENGTHS as $m)
+                    <option value="{{ $m }}" @selected($cm === $m)>{{ $m }} minutes</option>
+                @endforeach
+            </select>
+            @error('consultation_minutes')<div class="error-text">{{ $message }}</div>@else<div class="hint">The slot customers book, and the only length they see. You set the package’s own length when you turn the consultation into a booking.</div>@enderror
         </div>
 
         <div class="field">
@@ -72,7 +99,7 @@
                 <option value="fixed" @selected($advType === 'fixed')>Fixed amount</option>
                 <option value="percent" @selected($advType === 'percent')>Percentage of the price</option>
             </select>
-            <div class="hint">For special packages such as bridal dressing. Customers see how much to pay and your bank details; record it when it arrives.</div>
+            <div class="hint">For special packages such as bridal dressing. Customers see how much to pay and your bank details; record it when it arrives. With pricing on consultation, it’s worked out on the agreed price.</div>
         </div>
 
         <div class="field" id="advanceValueField" @if($advType === 'none') hidden @endif>
@@ -167,6 +194,28 @@ document.addEventListener('DOMContentLoaded', function () {
     }
     type.addEventListener('change', sync);
     sync();
+
+    // Pricing: fixed, or agreed at a consultation.
+    var priceInput = document.getElementById('price');
+    function syncPriceType() {
+        var checked = document.querySelector('input[name="price_type"]:checked');
+        var consult = checked && checked.value === 'consultation';
+        document.querySelectorAll('[data-price-type-option]').forEach(function (l) {
+            l.classList.toggle('is-active', l.querySelector('input').checked);
+        });
+        document.getElementById('priceLabel').textContent = consult ? 'Usual price' : 'Price';
+        document.getElementById('priceReq').hidden = consult;
+        document.getElementById('priceOpt').hidden = !consult;
+        var hint = document.getElementById('priceHint');
+        if (hint) hint.hidden = !consult;
+        document.getElementById('consultField').hidden = !consult;
+        priceInput.required = !consult;
+        document.getElementById('priceTypeHint').textContent = consult
+            ? 'For packages such as bridal dressing. Customers book a free consultation; after it, use “Turn into booking” on the consultation to book the package at the price you agreed.'
+            : 'Customers see this price and book the service directly.';
+    }
+    document.querySelectorAll('input[name="price_type"]').forEach(function (r) { r.addEventListener('change', syncPriceType); });
+    syncPriceType();
 
     // Products used per client: add/remove rows, fill the default amount, keep units in step.
     var recipe = document.getElementById('recipe');

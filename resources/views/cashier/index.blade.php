@@ -55,7 +55,7 @@
                             <div class="time"><span class="chip-code">{{ $a->job_number }}</span></div>
                             <div style="min-width:0;">
                                 <div class="fw-600 truncate">{{ $a->customer->name ?? '—' }} <span class="tabular text-muted">· {{ money($a->total()) }}</span></div>
-                                <div class="text-sm text-muted truncate">{{ $a->service->name ?? '—' }}@if($a->items->isNotEmpty()) + {{ $a->items->sum('quantity') }} {{ \Illuminate\Support\Str::plural('extra', $a->items->sum('quantity')) }}@endif · {{ $a->staff->name ?? '—' }}</div>
+                                <div class="text-sm text-muted truncate">{{ $a->serviceName() }}@if($a->items->isNotEmpty()) + {{ $a->items->sum('quantity') }} {{ \Illuminate\Support\Str::plural('extra', $a->items->sum('quantity')) }}@endif · {{ $a->staff->name ?? '—' }}</div>
                             </div>
                             <button type="button" class="btn btn-soft btn-sm" data-lookup="{{ $a->job_number ?: $a->appointment_no }}">Open</button>
                         </li>
@@ -71,7 +71,7 @@
                     @foreach($paidToday as $a)
                         <li style="grid-template-columns:76px minmax(0,1fr) auto;">
                             <div class="time">{{ $a->paid_at->format('g:i A') }}</div>
-                            <div class="truncate">{{ $a->customer->name ?? '—' }} <span class="text-muted">· {{ $a->service->name ?? '' }}</span></div>
+                            <div class="truncate">{{ $a->customer->name ?? '—' }} <span class="text-muted">· {{ $a->serviceName('') }}</span></div>
                             <span class="tabular fw-600">{{ money($a->total()) }}</span>
                         </li>
                     @endforeach

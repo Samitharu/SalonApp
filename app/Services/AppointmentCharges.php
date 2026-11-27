@@ -146,11 +146,11 @@ class AppointmentCharges
     {
         $a->loadMissing('service');
         $a->load('items'); // always fresh after add/remove
-        $base = (float) ($a->service->price ?? 0);
+        $base = $a->basePrice();
 
         return [
             'id'           => $a->id,
-            'service_name' => $a->service->name ?? '—',
+            'service_name' => $a->serviceName(),
             'base_price'   => $base,
             'base_label'   => money($base),
             'offer_name'   => $a->discount() > 0 ? $a->offer_name : null,

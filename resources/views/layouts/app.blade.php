@@ -77,8 +77,8 @@
                     @if(setting('facebook_url'))
                         <a class="btn btn-icon btn-sm" href="{{ setting('facebook_url') }}" target="_blank" rel="noopener" aria-label="Facebook"><i class="fa-brands fa-facebook-f"></i></a>
                     @endif
-                    @if(setting('whatsapp'))
-                        <a class="btn btn-icon btn-sm" href="https://wa.me/{{ setting('whatsapp') }}" target="_blank" rel="noopener" aria-label="WhatsApp"><i class="fa-brands fa-whatsapp"></i></a>
+                    @if(whatsapp_url())
+                        <a class="btn btn-icon btn-sm" href="{{ whatsapp_url() }}" target="_blank" rel="noopener" aria-label="WhatsApp"><i class="fa-brands fa-whatsapp"></i></a>
                     @endif
                 </div>
             </div>

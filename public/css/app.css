@@ -673,10 +673,12 @@ dialog.dialog-alert { width: min(420px, calc(100vw - 32px)); }
 .segmented { display: inline-flex; padding: 3px; background: var(--surface-2); border-radius: var(--r-md); gap: 2px; }
 .segmented-block { display: flex; width: 100%; padding: 4px; }
 .segmented-block > button { flex: 1 1 0; padding: 11px 12px; font-size: 14px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
-.segmented a, .segmented button {
+.segmented a, .segmented button, .segmented label {
   padding: 6px 12px; font-size: 13px; font-weight: 600; color: var(--muted); border-radius: 7px; white-space: nowrap;
 }
-.segmented a:hover, .segmented button:hover { color: var(--text); text-decoration: none; }
+.segmented label { cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+.segmented label:has(:focus-visible) { outline: 2px solid var(--ring, var(--primary)); outline-offset: 1px; }
+.segmented a:hover, .segmented button:hover, .segmented label:hover { color: var(--text); text-decoration: none; }
 .segmented .is-active { background: var(--surface); color: var(--text); box-shadow: var(--shadow-sm); }
 
 /* ---------- Pagination ---------- */
@@ -1838,3 +1840,14 @@ tr.is-muted td { opacity: .6; }
 .offer-card-facts li { display: flex; gap: var(--s-2); }
 .offer-card-facts i { margin-top: 3px; color: var(--muted); }
 .offer-card .btn { margin-top: auto; }
+
+/* Packages priced on consultation (e.g. bridal): free consultation first, WhatsApp follow-up */
+.consult-tag { display: inline-flex; align-items: center; gap: 6px; margin-top: 4px; font-size: 12.5px; font-weight: 700; color: var(--info); }
+.price-line .price-consult { font-size: 14px; font-weight: 700; color: var(--text); white-space: nowrap; }
+.wa-box { margin-top: var(--s-4); border: 1px solid color-mix(in srgb, var(--success) 35%, transparent); background: var(--success-soft); border-radius: var(--r-lg); padding: var(--s-4); display: grid; gap: var(--s-3); text-align: left; color: var(--text); }
+.wa-box-head { display: flex; gap: var(--s-3); align-items: flex-start; }
+.wa-box-head > i { color: var(--success); font-size: 22px; margin-top: 1px; }
+.wa-box-section { background: var(--surface); border-radius: var(--r-md); padding: var(--s-3); }
+.convert-box { border: 1px solid color-mix(in srgb, var(--info) 30%, transparent); background: var(--info-soft); border-radius: var(--r-lg); padding: var(--s-4); display: grid; gap: var(--s-3); color: var(--text); }
+.convert-box-head { display: flex; gap: var(--s-3); align-items: flex-start; }
+.convert-box-head > i { color: var(--info); font-size: 20px; margin-top: 2px; }

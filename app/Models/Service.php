@@ -12,6 +12,8 @@ class Service extends Model
         'name',
         'slug',
         'price',
+        'price_type',
+        'consultation_minutes',
         'duration_minutes',
         'buffer_minutes',
         'description',
@@ -28,8 +30,72 @@ class Service extends Model
         'is_addon'         => 'boolean',
         'price'            => 'decimal:2',
         'duration_minutes' => 'integer',
+        'consultation_minutes' => 'integer',
         'advance_value'    => 'decimal:2',
     ];
+
+    public const PRICE_TYPES = ['fixed' => 'Fixed price', 'consultation' => 'Price on consultation'];
+
+    /**
+     * Priced per customer (e.g. bridal dressing): customers book a free
+     * consultation, and staff turn it into the booking at the agreed price.
+     */
+    public function needsConsultation(): bool
+    {
+        return $this->price_type === 'consultation';
+    }
+
+    public function consultationMinutes(): int
+    {
+        return max(5, (int) ($this->consultation_minutes ?: 30));
+    }
+
+    /** Length of the slot a booking of this service takes. */
+    public function slotMinutes(bool $consultation = false): int
+    {
+        return $consultation ? $this->consultationMinutes() : (int) $this->duration_minutes;
+    }
+
+    /**
+     * What customers see instead of a price: the price (and the time the package
+     * takes) is agreed at the consultation, so no figure is shown.
+     */
+    public function consultationPriceLabel(): string
+    {
+        return 'Price on consultation';
+    }
+
+    /**
+     * How long it takes, as customers see it: a consultation-priced package
+     * shows its consultation, since staff decide the package's own length.
+     */
+    public function publicDurationLabel(): string
+    {
+        return $this->needsConsultation() ? $this->consultationMinutes() . ' min consultation' : $this->durationLabel();
+    }
+
+    /**
+     * "from LKR 2,000.00" for a group of packages: the lowest price today.
+     * Consultation-priced packages have no public price, so they don't count.
+     */
+    public static function fromLabel(iterable $services): string
+    {
+        $prices = collect($services)
+            ->reject(fn (Service $s) => $s->needsConsultation())
+            ->map(fn (Service $s) => $s->priceOn());
+
+        return $prices->isEmpty() ? 'price on consultation' : 'from ' . money($prices->min());
+    }
+
+    /** Price for staff lists that don't show offers. A consultation package shows its usual price, if one is set. */
+    public function priceLabel(): string
+    {
+        if ($this->needsConsultation()) {
+            return (float) $this->price > 0 ? 'Price on consultation (usually ' . money($this->price) . ')' : 'Price on consultation';
+        }
+
+        return money($this->price);
+    }
 
     /** The offer this service gets on a date (today by default), if any. */
     public function offerOn(\Carbon\Carbon|string|null $date = null): ?Offer
@@ -70,6 +136,11 @@ class Service extends Model
 
     public function advanceLabel(): ?string
     {
+        // Consultations are free; the advance is asked once the price is agreed.
+        if ($this->needsConsultation()) {
+            return null;
+        }
+
         $amount = $this->advanceAmount($this->priceOn());
 
         if ($amount <= 0) {

@@ -26,7 +26,9 @@ class BookingConfirmed extends Mailable
         return new Envelope(
             from: new Address((string) config('mail.from.address'), $salon),
             replyTo: $replyTo ? [new Address($replyTo, $salon)] : [],
-            subject: ($this->kind === 'updated' ? "Your {$salon} booking has changed" : "Your {$salon} booking is confirmed") . " — {$when}",
+            subject: ($this->appointment->is_consultation
+                ? ($this->kind === 'updated' ? "Your {$salon} consultation has changed" : "Your {$salon} consultation is booked")
+                : ($this->kind === 'updated' ? "Your {$salon} booking has changed" : "Your {$salon} booking is confirmed")) . " — {$when}",
         );
     }
 
