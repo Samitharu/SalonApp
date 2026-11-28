@@ -1,5 +1,9 @@
 @extends('layouts.app')
 @section('title', isset($editing) ? 'Change your booking' : 'Book an appointment')
+@section('meta_description', 'Book your hair, beauty or bridal appointment at ' . setting('salon_name', 'our salon') . ' online. Pick a service, stylist and time in a minute.')
+@if(isset($editing) && $editing)
+    @section('robots', 'noindex, nofollow')
+@endif
 @section('hide_footer', true)
 
 @php

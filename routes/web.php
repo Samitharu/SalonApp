@@ -10,6 +10,7 @@ use App\Http\Controllers\CashierController;
 use App\Http\Controllers\ReviewController;
 use App\Http\Controllers\GalleryController;
 use App\Http\Controllers\ReceiptController;
+use App\Http\Controllers\SeoController;
 
 use App\Http\Controllers\Admin\AccountController;
 use App\Http\Controllers\Admin\AdminUserController;
@@ -40,6 +41,8 @@ use App\Http\Controllers\Stylist\StylistDashboardController;
 */
 
 Route::get('/', [HomeController::class, 'index'])->name('home');
+Route::get('/robots.txt', [SeoController::class, 'robots'])->name('robots');
+Route::get('/sitemap.xml', [SeoController::class, 'sitemap'])->name('sitemap');
 Route::get('/services', [ServiceController::class, 'index'])->name('services');
 Route::get('/services/{category:slug}', [ServiceController::class, 'category'])->name('services.category');
 Route::get('/gallery', [GalleryController::class, 'index'])->name('gallery');

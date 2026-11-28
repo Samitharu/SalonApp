@@ -26,6 +26,8 @@ class SettingController extends Controller
         'instagram_url'         => 'nullable|url:https|max:255',
         'whatsapp'              => 'nullable|regex:/^[0-9]{7,15}$/',
         'meta_description'      => 'nullable|string|max:160',
+        'home_title'            => 'nullable|string|max:70',
+        'google_site_verification' => 'nullable|string|max:300',
         'max_advance_days'      => 'required|integer|min:1|max:365',
         'min_notice_minutes'    => 'required|integer|min:0|max:2880',
         'cancellation_hours'    => 'required|integer|min:0|max:168',

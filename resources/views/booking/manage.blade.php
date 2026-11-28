@@ -1,5 +1,7 @@
 @extends('layouts.app')
 @section('title', 'Manage my booking')
+@section('meta_description', 'Look up, change or cancel your appointment at ' . setting('salon_name', 'our salon') . ' with your booking reference and phone number.')
+@section('robots', 'noindex, follow')
 
 @section('content')
 <section class="page-hero">

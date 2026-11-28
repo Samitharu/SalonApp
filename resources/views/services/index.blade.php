@@ -1,6 +1,9 @@
 @extends('layouts.app')
 @section('title', 'Services & prices')
-@section('meta_description', 'Full service menu with prices and durations at ' . setting('salon_name', 'our salon') . '. Book online.')
+@section('meta_description', 'Hair, skin, nail and bridal services with prices and durations at ' . setting('salon_name', 'our salon') . (\App\Services\Seo::town() ? ', ' . \App\Services\Seo::town() : '') . '. Book your appointment online.')
+@push('head')
+    {!! \App\Services\Seo::jsonLd(\App\Services\Seo::breadcrumbs(['Home' => route('home'), 'Services' => route('services')])) !!}
+@endpush
 
 @section('content')
 <section class="page-hero">

@@ -1,5 +1,6 @@
 @extends('layouts.app')
 @section('title', 'Rate your visit')
+@section('robots', 'noindex, follow')
 
 @section('content')
 <section class="page-hero">

@@ -1,18 +1,44 @@
+@use('App\Services\Seo')
 @php
+    // Pages set: title, meta_description, and optionally robots, canonical, og_image.
+    // Section text arrives HTML-escaped; Seo::plain() undoes that so it's escaped only once.
     $salon = setting('salon_name', 'Salon');
-    $pageTitle = trim($__env->yieldContent('title'));
-    $metaDescription = trim($__env->yieldContent('meta_description')) ?: setting('meta_description', setting('salon_tagline', 'Book your next salon appointment online.'));
+    $pageTitle = Seo::plain($__env->yieldContent('title'));
+    $fullTitle = $pageTitle !== '' ? $pageTitle . ' · ' . $salon : Seo::homeTitle();
+    $metaDescription = \Illuminate\Support\Str::limit(
+        Seo::plain($__env->yieldContent('meta_description')) ?: Seo::plain(setting('meta_description') ?: setting('salon_tagline', 'Book your next salon appointment online.')),
+        160, '…');
+    $robots = Seo::plain($__env->yieldContent('robots')) ?: 'index, follow, max-image-preview:large';
+    // Query strings (?service=3, ?category=…) are views of the same page, so they point back to it.
+    $canonical = Seo::plain($__env->yieldContent('canonical')) ?: url()->current();
+    $ogImage = Seo::plain($__env->yieldContent('og_image')) ?: Seo::defaultImage();
+    $googleVerification = Seo::verificationToken(setting('google_site_verification'));
 @endphp
 <!DOCTYPE html>
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
 <head>
-    @include('partials.head', ['title' => $pageTitle ? $pageTitle . ' · ' . $salon : $salon])
+    @include('partials.head', ['title' => $fullTitle])
     <meta name="description" content="{{ $metaDescription }}">
-    <meta property="og:title" content="{{ $pageTitle ?: $salon }}">
-    <meta property="og:description" content="{{ $metaDescription }}">
+    <meta name="robots" content="{{ $robots }}">
+    <link rel="canonical" href="{{ $canonical }}">
+    @if($googleVerification)<meta name="google-site-verification" content="{{ $googleVerification }}">@endif
+    <meta property="og:site_name" content="{{ $salon }}">
     <meta property="og:type" content="website">
-    <meta property="og:url" content="{{ url()->current() }}">
-    <link rel="canonical" href="{{ url()->current() }}">
+    <meta property="og:title" content="{{ $pageTitle ?: $fullTitle }}">
+    <meta property="og:description" content="{{ $metaDescription }}">
+    <meta property="og:url" content="{{ $canonical }}">
+    <meta name="twitter:title" content="{{ $pageTitle ?: $fullTitle }}">
+    <meta name="twitter:description" content="{{ $metaDescription }}">
+    @if($ogImage)
+        <meta property="og:image" content="{{ $ogImage }}">
+        <meta property="og:image:alt" content="{{ $pageTitle ?: $salon }}">
+        <meta name="twitter:card" content="summary_large_image">
+        <meta name="twitter:image" content="{{ $ogImage }}">
+    @else
+        <meta name="twitter:card" content="summary">
+    @endif
+    @if($logo = Seo::logoUrl())<link rel="apple-touch-icon" href="{{ $logo }}">@endif
+    <link rel="sitemap" type="application/xml" href="{{ route('sitemap') }}">
     @stack('head')
 </head>
 <body class="site">
@@ -96,8 +122,8 @@
             <div>
                 <div class="footer-title">Team</div>
                 <ul class="footer-links">
-                    <li><a href="{{ route('stylist.login') }}">Stylist portal</a></li>
-                    <li><a href="{{ route('admin.login') }}">Admin</a></li>
+                    <li><a href="{{ route('stylist.login') }}" rel="nofollow">Stylist portal</a></li>
+                    <li><a href="{{ route('admin.login') }}" rel="nofollow">Admin</a></li>
                 </ul>
             </div>
             <div>

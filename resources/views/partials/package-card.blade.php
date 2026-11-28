@@ -3,7 +3,7 @@
     @if($withMedia)
         <div class="service-tile-media">
             @if($service->imageUrl())
-                <img src="{{ $service->imageUrl() }}" alt="" loading="lazy" width="400" height="300">
+                <img src="{{ $service->imageUrl() }}" alt="{{ $service->name }}" loading="lazy" width="400" height="300">
             @else
                 <div class="placeholder" aria-hidden="true">{{ mb_substr($service->name, 0, 1) }}</div>
             @endif

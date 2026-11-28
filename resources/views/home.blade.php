@@ -18,6 +18,10 @@
 @if($selected && $selected->imageUrl())
     @push('head')<link rel="preload" as="image" href="{{ $selected->imageUrl() }}" fetchpriority="high">@endpush
 @endif
+@push('head')
+    {!! \App\Services\Seo::jsonLd(\App\Services\Seo::salonSchema()) !!}
+    {!! \App\Services\Seo::jsonLd(\App\Services\Seo::websiteSchema()) !!}
+@endpush
 
 @section('content')
 
@@ -235,7 +239,7 @@
                 <article class="service-tile">
                     <div class="service-tile-media">
                         @if($service->imageUrl())
-                            <img src="{{ $service->imageUrl() }}" alt="" loading="lazy" width="400" height="250">
+                            <img src="{{ $service->imageUrl() }}" alt="{{ $service->name }}" loading="lazy" width="400" height="250">
                         @else
                             <div class="placeholder" aria-hidden="true">{{ mb_substr($service->name, 0, 1) }}</div>
                         @endif

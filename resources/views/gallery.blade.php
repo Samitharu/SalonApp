@@ -1,6 +1,11 @@
 @extends('layouts.app')
 @section('title', $current ? $current->name . ' gallery' : 'Gallery')
 @section('meta_description', 'Photos of our work at ' . setting('salon_name', 'our salon') . ($current ? ': ' . $current->name : '') . '.')
+{{-- Each category and page of photos is its own page for search engines. --}}
+@section('canonical', route('gallery', array_filter(['category' => $current?->slug, 'page' => $photos->currentPage() > 1 ? $photos->currentPage() : null])))
+@if($photos->isNotEmpty())
+    @section('og_image', $photos->first()->url())
+@endif
 
 @section('content')
 <section class="page-hero">

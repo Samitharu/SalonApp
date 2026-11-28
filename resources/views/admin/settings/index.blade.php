@@ -160,6 +160,18 @@
                     <input class="input" id="s-meta" name="settings[meta_description]" value="{{ $v('meta_description') }}" maxlength="160">
                     <div class="hint">Up to 160 characters, shown in Google results.</div>
                 </div>
+                <div class="field">
+                    <label class="label" for="s-home-title">Home page title in Google</label>
+                    <input class="input" id="s-home-title" name="settings[home_title]" value="{{ $v('home_title') }}" maxlength="70" placeholder="{{ \App\Services\Seo::homeTitle() }}" @if($err('home_title')) aria-invalid="true" @endif>
+                    @if($err('home_title'))<div class="error-text">{{ $err('home_title') }}</div>@else<div class="hint">Up to 70 characters. Name what you do and where, e.g. “Falothes – Bridal &amp; Beauty Salon in Negombo”. Leave blank to use the suggestion shown.</div>@endif
+                </div>
+                <div class="field full">
+                    <label class="label" for="s-gsv">Google Search Console verification</label>
+                    <input class="input" id="s-gsv" name="settings[google_site_verification]" value="{{ $v('google_site_verification') }}" maxlength="300" placeholder='<meta name="google-site-verification" content="…">' @if($err('google_site_verification')) aria-invalid="true" @endif>
+                    @if($err('google_site_verification'))<div class="error-text">{{ $err('google_site_verification') }}</div>
+                    @elseif($v('google_site_verification') && !\App\Services\Seo::verificationToken($v('google_site_verification')))<div class="error-text">That doesn’t look like a verification code. Paste the HTML tag Google gives you.</div>
+                    @else<div class="hint">In Search Console choose “HTML tag”, paste the tag (or just its code) here and save, then press Verify. Then submit <span class="tabular">{{ route('sitemap') }}</span> under Sitemaps.</div>@endif
+                </div>
             </div>
         </section>
 

@@ -3,17 +3,20 @@
 @section('meta_description', ($category->tagline ?: $category->description ?: $category->name . ' packages and prices') . ' · ' . setting('salon_name', 'Salon'))
 @php $hero = $category->imageUrl(); @endphp
 @if($hero)
+    @section('og_image', $hero)
     @push('head')
-        <meta property="og:image" content="{{ $hero }}">
         <link rel="preload" as="image" href="{{ $hero }}" fetchpriority="high">
     @endpush
 @endif
+@push('head')
+    {!! \App\Services\Seo::jsonLd(\App\Services\Seo::breadcrumbs(['Home' => route('home'), 'Services' => route('services'), $category->name => route('services.category', $category)])) !!}
+@endpush
 
 @section('content')
 {{-- ═══ Category hero ═══ --}}
 <section class="cat-hero {{ $hero ? '' : 'no-image' }}">
     @if($hero)
-        <img class="cat-hero-img" src="{{ $hero }}" alt="" fetchpriority="high">
+        <img class="cat-hero-img" src="{{ $hero }}" alt="{{ $category->name }} at {{ setting('salon_name', 'our salon') }}" fetchpriority="high">
     @else
         <span class="lux-ornament" aria-hidden="true">{{ mb_substr($category->name, 0, 1) }}</span>
     @endif
