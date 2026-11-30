@@ -52,7 +52,7 @@ class FalothesPriceListSeederTest extends TestCase
         Storage::disk('public')->assertExists($facial->image);
     }
 
-    public function test_only_the_brochure_is_on_the_menu_so_bridal_is_removed(): void
+    public function test_bridal_is_one_package_on_consultation_with_the_cover_slide_first(): void
     {
         Storage::fake('public');
         // The earlier menu, with bridal and its slides.
@@ -66,24 +66,43 @@ class FalothesPriceListSeederTest extends TestCase
             'appointment_date' => now()->addDays(20)->toDateString(), 'slot_start' => '08:00:00', 'slot_end' => '13:00:00',
             'status' => 'confirmed', 'type' => 'online', 'payment_status' => 'unpaid']);
 
+        Slider::where('title', 'Beauty beyond the everyday')->update(['sort_order' => 0]);
+
         $this->seedMenu();
 
-        $this->assertArrayNotHasKey('bridal', FalothesPriceListSeeder::CATEGORIES);
-        $this->assertSame(0, Service::where('is_active', true)->where('name', 'like', '%Bridal%')->count());
-        $this->assertSame(0, Service::where('is_active', true)->where('price_type', 'consultation')->count());
-        $this->assertFalse($kandyan->fresh()->is_active, 'A booked bridal package is hidden, so the booking survives.');
-        $this->assertNull(Service::where('slug', 'groom-dressing')->first(), 'Unbooked bridal packages are deleted.');
-        $this->assertFalse(ServiceCategory::where('slug', 'bridal')->value('is_active'));
+        // One bridal package, priced on consultation, and nothing else is.
+        $bridal = ServiceCategory::where('slug', 'bridal')->firstOrFail();
+        $this->assertTrue($bridal->is_active);
+        Storage::disk('public')->assertExists($bridal->image);
+        $packages = $bridal->services()->where('is_active', true)->get();
+        $this->assertSame(['Bridal Package'], $packages->pluck('name')->all());
+        $this->assertTrue($packages->first()->needsConsultation());
+        $this->assertSame('Price on consultation', $packages->first()->priceLabel(), 'No "usual price" to show staff.');
+        $this->assertSame(1, Service::where('is_active', true)->where('price_type', 'consultation')->count());
 
-        $this->get('/services/bridal')->assertNotFound();
-        $this->get('/services')->assertOk()->assertDontSee('Kandyan Bridal Dressing')->assertDontSee('Price on consultation');
+        // The earlier bridal packages are gone (booked ones hidden, so the booking survives).
+        $this->assertFalse($kandyan->fresh()->is_active);
+        $this->assertNull(Service::where('slug', 'groom-dressing')->first());
+        $this->assertSame(1, Appointment::count());
 
-        // Slides: bridal hidden, skin points at facials, text no longer mentions bridal.
-        $this->assertFalse(Slider::where('title', 'Your day, your look')->value('is_active'));
+        $this->get('/services/bridal')->assertOk()->assertSee('Bridal Package')->assertSee('Price on consultation')
+            ->assertDontSee('Kandyan Bridal Dressing')->assertDontSee('LKR 0');
+
+        // Slides: the cover photo's bridal slide is first, skin points at facials.
+        $first = Slider::where('is_active', true)->orderBy('sort_order')->orderBy('id')->first();
+        $this->assertSame('Your day, your look', $first->title);
+        $this->assertSame('/services/bridal', $first->button_link);
+        $this->assertStringContainsString('bridal-look', $first->image);
+        Storage::disk('public')->assertExists($first->image);
+        $this->assertSame(3, Slider::where('is_active', true)->count());
         $this->assertSame('/services/facial-treatments', Slider::where('title', 'Time just for you')->value('button_link'));
-        $this->assertStringNotContainsString('bridal', Slider::where('title', 'Beauty beyond the everyday')->value('subtitle'));
-        $this->get('/')->assertOk()->assertDontSee('Your day, your look')->assertDontSee('/services/bridal');
+        $this->get('/')->assertOk()->assertSee('Your day, your look');
         $this->get('/services/facial-treatments')->assertOk();
+
+        // Running it again keeps one bridal slide, still first.
+        $this->seedMenu();
+        $this->assertSame(1, Slider::where('title', 'Your day, your look')->count());
+        $this->assertSame('Your day, your look', Slider::orderBy('sort_order')->orderBy('id')->value('title'));
     }
 
     public function test_the_old_menu_is_removed_but_booked_services_are_only_hidden(): void

@@ -13,9 +13,10 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 /**
- * Falothes' official price list ("Body Care Rituals" brochure, November 2026).
- * Only what is in the brochure is on the menu: it has no bridal section, so
- * there are no bridal packages.
+ * Falothes' official price list ("Body Care Rituals" brochure, November 2026),
+ * plus one Bridal Package. The brochure has no bridal section, so bridal is
+ * priced on consultation: customers book a free consultation, and staff agree
+ * the price and the time with them. Its photo is the brochure's cover.
  *
  *   php artisan db:seed --class=FalothesPriceListSeeder --force
  *
@@ -23,7 +24,8 @@ use Illuminate\Support\Str;
  * (matched by slug), and every other service and category is removed. Anything
  * that still has bookings is hidden instead of deleted, because deleting a
  * service would delete its appointments and bills with it. Homepage slides
- * that link to a removed category are pointed at its replacement, or hidden.
+ * that link to a removed category are pointed at its replacement, or hidden,
+ * and the bridal slide (the brochure cover) is added as the first slide.
  *
  * Prices are exactly as in the brochure. Durations aren't in the brochure, so
  * they are estimates: adjust them in Admin → Services.
@@ -35,6 +37,11 @@ class FalothesPriceListSeeder extends Seeder
 {
     /** slug => category. Order is the order on the website. */
     public const CATEGORIES = [
+        'bridal' => [
+            'name' => 'Bridal', 'icon' => 'ring', 'image' => 'brochure/bridal-category.webp',
+            'tagline' => 'Your look, planned with you',
+            'description' => 'Your wedding-day look, planned with you. Every bridal booking starts with a free consultation, where we plan your look and agree the price and time with you.',
+        ],
         'hair-cutting-treatments' => [
             'name' => 'Hair Cutting & Treatments', 'icon' => 'scissors', 'image' => 'brochure/hair-styling.webp',
             'tagline' => 'Cuts, blow-dries & care',
@@ -78,20 +85,30 @@ class FalothesPriceListSeeder extends Seeder
     ];
 
     /**
+     * Bridal: one package, priced on consultation. Price 0 = no "usual price";
+     * staff set the price and the package length when they book it after the
+     * consultation. [name, minutes, image, description, advance]
+     */
+    private const BRIDAL = [
+        ['Bridal Package', 300, 'brochure/bridal.webp', 'Your complete wedding-day look: hair, make-up, draping and jewellery setting, for a Kandyan, Western or Indian bride. Start with a free consultation, where we plan your look and agree the price and time with you.', ['percent', 30]],
+    ];
+
+    /** The homepage slide for bridal, matched by title. It goes first. */
+    private const BRIDAL_SLIDE = [
+        'title' => 'Your day, your look', 'subtitle' => 'Bridal looks planned with you at a free consultation.',
+        'button_text' => 'Bridal package', 'button_link' => '/services/bridal', 'image' => 'slides/bridal-look.webp',
+    ];
+
+    /**
      * Categories from earlier menus => the category that replaces them, for
-     * homepage slide links. A removed category with no replacement (bridal,
-     * make-up) has its slides hidden.
+     * homepage slide links. A removed category with no replacement (make-up)
+     * has its slides hidden.
      */
     public const REPLACED_CATEGORIES = [
         'hair-services' => 'hair-cutting-treatments',
         'hair'          => 'hair-cutting-treatments',
         'skin'          => 'facial-treatments',
         'nails'         => 'nail-services',
-    ];
-
-    /** Seeded slide text that mentioned bridal => its replacement. */
-    private const SLIDE_TEXT = [
-        'Hair, skin, nails and bridal, by a team that takes its time with you.' => 'Hair, skin, nails and body care, by a team that takes its time with you.',
     ];
 
     /** category slug => [[name, price, minutes, image, description], …] — prices as in the brochure. */
@@ -248,6 +265,10 @@ class FalothesPriceListSeeder extends Seeder
             ], $extra);
         };
 
+        foreach (self::BRIDAL as [$name, $minutes, $image, $description, $advance]) {
+            $add('bridal', $name, 0, $minutes, $image, $description, ['price_type' => 'consultation', 'advance' => $advance, 'buffer' => 30]);
+        }
+
         foreach (self::MENU as $category => $items) {
             foreach ($items as [$name, $price, $minutes, $image, $description]) {
                 $add($category, $name, $price, $minutes, $image, $description);
@@ -372,15 +393,12 @@ class FalothesPriceListSeeder extends Seeder
 
     /**
      * Homepage slides whose button opens a category that is no longer on the
-     * menu: point them at the replacement category, or hide them.
+     * menu: point them at the replacement category, or hide them. Then the
+     * bridal slide (the brochure cover) is put first.
      */
     private function fixSlides(array &$stats): void
     {
         foreach (Slider::all() as $slide) {
-            if (isset(self::SLIDE_TEXT[$slide->subtitle])) {
-                $slide->subtitle = self::SLIDE_TEXT[$slide->subtitle];
-            }
-
             // "/services/skin", "https://…/services/skin", "/booking?category=skin"
             if ($slide->is_active && $slide->button_link
                 && preg_match('~(/services/|[?&]category=)([a-z0-9-]+)~', $slide->button_link, $m, PREG_OFFSET_CAPTURE)
@@ -398,6 +416,25 @@ class FalothesPriceListSeeder extends Seeder
                 $slide->save();
             }
         }
+
+        // Bridal first: it takes position 0, and the others move up if one is there.
+        $s = self::BRIDAL_SLIDE;
+        $others = Slider::where('title', '!=', $s['title']);
+        if ((clone $others)->where('sort_order', 0)->exists()) {
+            $others->increment('sort_order');
+        }
+        $slide = Slider::firstOrNew(['title' => $s['title']]);
+        $slide->fill([
+            'subtitle'    => $s['subtitle'],
+            'button_text' => $s['button_text'],
+            'button_link' => $s['button_link'],
+            'sort_order'  => 0,
+            'is_active'   => true,
+        ]);
+        if ($path = $this->publishImage($s['image'], 'sliders/home')) {
+            $slide->image = $path;
+        }
+        $slide->save();
     }
 
     /** Copies a bundled photo to the public disk (once per file) and returns its stored path. */
