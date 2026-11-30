@@ -5,6 +5,7 @@ namespace Database\Seeders;
 use App\Models\Appointment;
 use App\Models\Service;
 use App\Models\ServiceCategory;
+use App\Models\Slider;
 use App\Models\SystemLog;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
@@ -12,19 +13,20 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 /**
- * Falothes' official price list ("Body Care Rituals" brochure, November 2026),
- * plus the bridal packages, which are all priced on consultation.
+ * Falothes' official price list ("Body Care Rituals" brochure, November 2026).
+ * Only what is in the brochure is on the menu: it has no bridal section, so
+ * there are no bridal packages.
  *
  *   php artisan db:seed --class=FalothesPriceListSeeder --force
  *
  * It REPLACES the menu: these categories and services are created or updated
  * (matched by slug), and every other service and category is removed. Anything
  * that still has bookings is hidden instead of deleted, because deleting a
- * service would delete its appointments and bills with it.
+ * service would delete its appointments and bills with it. Homepage slides
+ * that link to a removed category are pointed at its replacement, or hidden.
  *
  * Prices are exactly as in the brochure. Durations aren't in the brochure, so
- * they are estimates: adjust them in Admin → Services. Bridal "usual prices"
- * are for staff only; customers see "Price on consultation".
+ * they are estimates: adjust them in Admin → Services.
  *
  * Photos come from database/seeders/menu-images (brochure/ = the brochure's own
  * photos; services/ = the earlier menu photos) and are copied to the public disk.
@@ -33,11 +35,6 @@ class FalothesPriceListSeeder extends Seeder
 {
     /** slug => category. Order is the order on the website. */
     public const CATEGORIES = [
-        'bridal' => [
-            'name' => 'Bridal', 'icon' => 'ring', 'image' => 'brochure/bridal.webp',
-            'tagline' => 'Your look, planned with you',
-            'description' => 'Bridal and wedding-party dressing. Every package starts with a free consultation, where we plan your look and agree the price with you.',
-        ],
         'hair-cutting-treatments' => [
             'name' => 'Hair Cutting & Treatments', 'icon' => 'scissors', 'image' => 'brochure/hair-styling.webp',
             'tagline' => 'Cuts, blow-dries & care',
@@ -80,17 +77,21 @@ class FalothesPriceListSeeder extends Seeder
         ],
     ];
 
-    /** Bridal: all priced on consultation. Prices are the usual price, shown to staff only. */
-    private const BRIDAL = [
-        ['Kandyan Bridal Dressing', 65000, 300, 'services/kandyan-bridal-dressing.webp', 'Complete Kandyan bride: hair, make-up, osariya draping and jewellery setting.', ['percent', 30]],
-        ['Western Bridal Dressing', 60000, 240, 'services/western-bridal-dressing.webp', 'Hair, make-up and veil setting for a classic white wedding.', ['percent', 30]],
-        ['Indian Bridal Dressing', 70000, 300, 'services/indian-bridal-dressing.webp', 'Hair, HD make-up, saree or lehenga draping and jewellery setting.', ['percent', 30]],
-        ['Homecoming Dressing', 35000, 180, 'services/homecoming-dressing.webp', 'Hair, make-up and saree draping for your homecoming.', ['percent', 30]],
-        ['Engagement Dressing', 25000, 150, 'services/engagement-dressing.webp', 'Hair, make-up and draping for your engagement or registration.', ['percent', 30]],
-        ['Bridal Trial Session', 10000, 120, 'services/bridal-trial-session.webp', 'A full run-through of your wedding look, so there are no surprises.', ['none', 0]],
-        ['Bridesmaid Dressing', 12000, 120, 'services/bridesmaid-dressing.webp', 'Hair, make-up and saree draping for bridesmaids.', ['percent', 30]],
-        ['Flower Girl Dressing', 5000, 60, 'services/flower-girl-dressing.webp', 'Hairstyle and light make-up for flower girls.', ['none', 0]],
-        ['Groom Dressing', 8500, 60, 'services/groom-dressing.webp', 'Grooming, hair styling and a light finish for the groom.', ['none', 0]],
+    /**
+     * Categories from earlier menus => the category that replaces them, for
+     * homepage slide links. A removed category with no replacement (bridal,
+     * make-up) has its slides hidden.
+     */
+    public const REPLACED_CATEGORIES = [
+        'hair-services' => 'hair-cutting-treatments',
+        'hair'          => 'hair-cutting-treatments',
+        'skin'          => 'facial-treatments',
+        'nails'         => 'nail-services',
+    ];
+
+    /** Seeded slide text that mentioned bridal => its replacement. */
+    private const SLIDE_TEXT = [
+        'Hair, skin, nails and bridal, by a team that takes its time with you.' => 'Hair, skin, nails and body care, by a team that takes its time with you.',
     ];
 
     /** category slug => [[name, price, minutes, image, description], …] — prices as in the brochure. */
@@ -247,10 +248,6 @@ class FalothesPriceListSeeder extends Seeder
             ], $extra);
         };
 
-        foreach (self::BRIDAL as [$name, $price, $minutes, $image, $description, $advance]) {
-            $add('bridal', $name, $price, $minutes, $image, $description, ['price_type' => 'consultation', 'advance' => $advance, 'buffer' => 30]);
-        }
-
         foreach (self::MENU as $category => $items) {
             foreach ($items as [$name, $price, $minutes, $image, $description]) {
                 $add($category, $name, $price, $minutes, $image, $description);
@@ -281,7 +278,7 @@ class FalothesPriceListSeeder extends Seeder
 
     public function run(): void
     {
-        $stats = ['categories' => 0, 'services' => 0, 'deleted' => 0, 'hidden' => 0, 'categories_removed' => 0];
+        $stats = ['categories' => 0, 'services' => 0, 'deleted' => 0, 'hidden' => 0, 'categories_removed' => 0, 'slides_relinked' => 0, 'slides_hidden' => 0];
 
         DB::transaction(function () use (&$stats) {
             // ── Categories ──────────────────────────────────────────────
@@ -356,6 +353,8 @@ class FalothesPriceListSeeder extends Seeder
                 }
                 $stats['categories_removed']++;
             }
+
+            $this->fixSlides($stats);
         });
 
         setting('__flush');
@@ -365,9 +364,40 @@ class FalothesPriceListSeeder extends Seeder
             null, $stats + ['images' => $this->images], 'info', ['system', null, 'System']);
 
         $this->command?->info(sprintf(
-            'Price list loaded: %d categories, %d services (%d photos). Old menu: %d services deleted, %d hidden because they have bookings, %d categories removed.',
-            $stats['categories'], $stats['services'], $this->images, $stats['deleted'], $stats['hidden'], $stats['categories_removed']
+            'Price list loaded: %d categories, %d services (%d photos). Old menu: %d services deleted, %d hidden because they have bookings, %d categories removed. Homepage slides: %d relinked, %d hidden.',
+            $stats['categories'], $stats['services'], $this->images, $stats['deleted'], $stats['hidden'], $stats['categories_removed'],
+            $stats['slides_relinked'], $stats['slides_hidden']
         ));
+    }
+
+    /**
+     * Homepage slides whose button opens a category that is no longer on the
+     * menu: point them at the replacement category, or hide them.
+     */
+    private function fixSlides(array &$stats): void
+    {
+        foreach (Slider::all() as $slide) {
+            if (isset(self::SLIDE_TEXT[$slide->subtitle])) {
+                $slide->subtitle = self::SLIDE_TEXT[$slide->subtitle];
+            }
+
+            // "/services/skin", "https://…/services/skin", "/booking?category=skin"
+            if ($slide->is_active && $slide->button_link
+                && preg_match('~(/services/|[?&]category=)([a-z0-9-]+)~', $slide->button_link, $m, PREG_OFFSET_CAPTURE)
+                && !isset(self::CATEGORIES[$m[2][0]])) {
+                if ($new = self::REPLACED_CATEGORIES[$m[2][0]] ?? null) {
+                    $slide->button_link = substr_replace($slide->button_link, $new, $m[2][1], strlen($m[2][0]));
+                    $stats['slides_relinked']++;
+                } else {
+                    $slide->is_active = false;
+                    $stats['slides_hidden']++;
+                }
+            }
+
+            if ($slide->isDirty()) {
+                $slide->save();
+            }
+        }
     }
 
     /** Copies a bundled photo to the public disk (once per file) and returns its stored path. */

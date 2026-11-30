@@ -62,9 +62,9 @@ class FalothesMenuSeederTest extends TestCase
         $this->seed(FalothesSlidesSeeder::class);
         $this->seed(FalothesSlidesSeeder::class);
 
-        $this->assertSame(3, Slider::count());
+        $this->assertSame(2, Slider::count());
         Slider::all()->each(fn ($s) => Storage::disk('public')->assertExists($s->image));
 
-        $this->get('/')->assertOk()->assertSee('Time just for you')->assertSee('Your day, your look');
+        $this->get('/')->assertOk()->assertSee('Time just for you')->assertSee('Beauty beyond the everyday');
     }
 }

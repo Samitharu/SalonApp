@@ -6,6 +6,8 @@ use App\Models\Appointment;
 use App\Models\Customer;
 use App\Models\Service;
 use App\Models\ServiceCategory;
+use App\Models\Slider;
+use Database\Seeders\FalothesMenuSeeder;
 use Database\Seeders\FalothesPriceListSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
@@ -50,18 +52,38 @@ class FalothesPriceListSeederTest extends TestCase
         Storage::disk('public')->assertExists($facial->image);
     }
 
-    public function test_every_bridal_package_is_priced_on_consultation(): void
+    public function test_only_the_brochure_is_on_the_menu_so_bridal_is_removed(): void
     {
         Storage::fake('public');
+        // The earlier menu, with bridal and its slides.
+        $this->seed(FalothesMenuSeeder::class);
+        Slider::create(['title' => 'Beauty beyond the everyday', 'subtitle' => 'Hair, skin, nails and bridal, by a team that takes its time with you.', 'button_link' => '/booking', 'is_active' => true]);
+        Slider::create(['title' => 'Your day, your look', 'button_text' => 'Bridal packages', 'button_link' => '/services/bridal', 'is_active' => true]);
+        Slider::create(['title' => 'Time just for you', 'button_text' => 'Skin care', 'button_link' => '/services/skin', 'is_active' => true]);
+        $kandyan = Service::where('slug', 'kandyan-bridal-dressing')->firstOrFail();
+        $customer = Customer::create(['name' => 'Dilini', 'phone' => '0771234567']);
+        Appointment::create(['appointment_no' => 'APT-BRIDE', 'customer_id' => $customer->id, 'service_id' => $kandyan->id,
+            'appointment_date' => now()->addDays(20)->toDateString(), 'slot_start' => '08:00:00', 'slot_end' => '13:00:00',
+            'status' => 'confirmed', 'type' => 'online', 'payment_status' => 'unpaid']);
+
         $this->seedMenu();
 
-        $bridal = Service::whereHas('category', fn ($q) => $q->where('slug', 'bridal'))->get();
-        $this->assertCount(9, $bridal);
-        $this->assertTrue($bridal->every(fn (Service $s) => $s->needsConsultation()));
-        // Nothing outside bridal is.
-        $this->assertSame(9, Service::where('price_type', 'consultation')->count());
+        $this->assertArrayNotHasKey('bridal', FalothesPriceListSeeder::CATEGORIES);
+        $this->assertSame(0, Service::where('is_active', true)->where('name', 'like', '%Bridal%')->count());
+        $this->assertSame(0, Service::where('is_active', true)->where('price_type', 'consultation')->count());
+        $this->assertFalse($kandyan->fresh()->is_active, 'A booked bridal package is hidden, so the booking survives.');
+        $this->assertNull(Service::where('slug', 'groom-dressing')->first(), 'Unbooked bridal packages are deleted.');
+        $this->assertFalse(ServiceCategory::where('slug', 'bridal')->value('is_active'));
 
-        $this->get('/services/bridal')->assertOk()->assertSee('Price on consultation')->assertDontSee('65,000');
+        $this->get('/services/bridal')->assertNotFound();
+        $this->get('/services')->assertOk()->assertDontSee('Kandyan Bridal Dressing')->assertDontSee('Price on consultation');
+
+        // Slides: bridal hidden, skin points at facials, text no longer mentions bridal.
+        $this->assertFalse(Slider::where('title', 'Your day, your look')->value('is_active'));
+        $this->assertSame('/services/facial-treatments', Slider::where('title', 'Time just for you')->value('button_link'));
+        $this->assertStringNotContainsString('bridal', Slider::where('title', 'Beauty beyond the everyday')->value('subtitle'));
+        $this->get('/')->assertOk()->assertDontSee('Your day, your look')->assertDontSee('/services/bridal');
+        $this->get('/services/facial-treatments')->assertOk();
     }
 
     public function test_the_old_menu_is_removed_but_booked_services_are_only_hidden(): void

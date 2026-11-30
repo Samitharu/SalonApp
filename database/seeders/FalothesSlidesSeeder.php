@@ -12,18 +12,17 @@ use Illuminate\Support\Facades\Storage;
  *   php artisan db:seed --class=FalothesSlidesSeeder --force
  *
  * Slides are matched by title: matches are updated to the values below and
- * missing ones are created. Other slides on the server are left alone.
+ * missing ones are created. Other slides on the server are left alone. (The
+ * bridal slide was dropped with the 2026-11 price list, which has no bridal.)
  * Photos come from database/seeders/menu-images/slides.
  */
 class FalothesSlidesSeeder extends Seeder
 {
     private const SLIDES = [
-        ['title' => 'Beauty beyond the everyday', 'subtitle' => 'Hair, skin, nails and bridal, by a team that takes its time with you.',
+        ['title' => 'Beauty beyond the everyday', 'subtitle' => 'Hair, skin, nails and body care, by a team that takes its time with you.',
             'button_text' => 'Book appointment', 'button_link' => '/booking', 'image' => 'beauty-beyond-the-everyday.webp'],
-        ['title' => 'Your day, your look', 'subtitle' => 'Kandyan, Indian and Western bridal dressing, with a trial before the big day.',
-            'button_text' => 'Bridal packages', 'button_link' => '/services/bridal', 'image' => 'your-day-your-look.webp'],
         ['title' => 'Time just for you', 'subtitle' => 'Facials and treatments to relax, refresh and glow.',
-            'button_text' => 'Skin care', 'button_link' => '/services/skin', 'image' => 'time-just-for-you.webp'],
+            'button_text' => 'Facials', 'button_link' => '/services/facial-treatments', 'image' => 'time-just-for-you.webp'],
     ];
 
     public function run(): void

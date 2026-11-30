@@ -5,7 +5,7 @@
     $todayDow  = now()->dayOfWeek;
     $todayRow  = $hours[$todayDow] ?? null;
     $openToday = $todayRow && !$todayRow->is_closed && $todayRow->open_time;
-    $place     = setting('salon_address') ? \Illuminate\Support\Str::before(setting('salon_address'), ',') : 'Salon & bridal';
+    $place     = setting('salon_address') ? \Illuminate\Support\Str::before(setting('salon_address'), ',') : 'Salon & beauty';
     $subLine   = $categoryLine ?: setting('salon_tagline', 'Hair  |  Skin  |  Nails  |  Bridal');
 
     // With no slides set up, show one default slide (warm backdrop, no photo).
